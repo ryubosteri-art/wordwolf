@@ -1,15 +1,9 @@
-// ここにFirebaseの設定を貼り付ける(README.mdの手順2を見てね)。
-// null のままだと「テストモード」になって、同じPC・同じブラウザのタブ同士でだけ遊べる。
-//
-// 例:
-// export const firebaseConfig = {
-//   apiKey: "AIza....",
-//   authDomain: "wordwolf-xxxx.firebaseapp.com",
-//   databaseURL: "https://wordwolf-xxxx-default-rtdb.asia-southeast1.firebasedatabase.app",
-//   projectId: "wordwolf-xxxx",
-//   storageBucket: "wordwolf-xxxx.appspot.com",
-//   messagingSenderId: "1234567890",
-//   appId: "1:1234567890:web:abcdef"
-// };
-
-export const firebaseConfig = null;
+export const firebaseConfig = {
+  apiKey: "AIzaSyAzbc42mHam5QUgAzrrHeC_huhpcb640bQ",
+  authDomain: "wordwolf-1f533.firebaseapp.com",
+  databaseURL: "https://wordwolf-1f533-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "wordwolf-1f533",
+  storageBucket: "wordwolf-1f533.firebasestorage.app",
+  messagingSenderId: "346291170614",
+  appId: "1:346291170614:web:c61508931c1375c8779797"
+};
