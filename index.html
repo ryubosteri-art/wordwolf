@@ -107,7 +107,7 @@ details ul{margin:8px 0 0;padding-left:1.2em}
       <li>画面を進めるのは部屋を作ったホスト。投票は全員がそれぞれ入れる。ホストは参加者リストの「ホストを渡す」で交代できる。ホストが部屋を出たり接続が切れたりしたら、数秒で自動的にほかの人に移る。</li>
     </ul>
   </details>
-  <p class="sub" style="margin:0;text-align:center">BGM: 魔王魂「Shining Star」「Halzion」「Burning Heart」/ しゃろう「野良猫は宇宙を目指した」/ KK「なんでしょう?」</p>
+  <p class="sub" style="margin:0;text-align:center">BGM: 魔王魂「Shining Star」「Halzion」「Burning Heart」/ しゃろう「野良猫は宇宙を目指した」/ KK「なんでしょう?」/ ニコニ・コモンズ nc247790</p>
 </div>
 
 <script type="module">
@@ -115,7 +115,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js?v=12";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver13";
+const APP_VERSION = "ver14";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -491,6 +491,7 @@ const BGM_TRACKS = [
   { file: "bgm/track04.mp3", title: "Halzion" },
   { file: "bgm/track05.mp3", title: "Burning Heart" },
   { file: "bgm/track06.mp3", title: "なんでしょう?" },
+  { file: "bgm/track07.mp3", title: "曲7(nc247790)" },
 ];
 snd.track = Math.min(Number(ls.get("ww_bgmtrack") ?? 0) || 0, BGM_TRACKS.length - 1);
 function loadTrack(){
