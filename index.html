@@ -67,6 +67,11 @@ td.num,th.num{text-align:right}
 .note{font-size:13px;padding:10px 12px;border-radius:10px;background:var(--wolf-soft)}
 .warn{background:color-mix(in srgb,var(--ng) 14%,var(--panel))}
 details summary{cursor:pointer;font-weight:700}
+.hdr-right{display:flex;align-items:center;gap:8px}
+#soundPanel{display:flex;flex-direction:column;gap:10px}
+.vol{display:grid;grid-template-columns:4.5em 1fr 3em;align-items:center;gap:10px}
+.vol input[type=range]{width:100%;accent-color:var(--wolf);padding:0;background:none;border:none}
+.vol output{font-variant-numeric:tabular-nums;color:var(--sub);font-size:13px;text-align:right}
 #ver{position:fixed;right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));font-size:11px;color:var(--sub);opacity:.8;pointer-events:none;font-variant-numeric:tabular-nums}
 details ul{margin:8px 0 0;padding-left:1.2em}
 </style>
@@ -76,8 +81,14 @@ details ul{margin:8px 0 0;padding-left:1.2em}
 <div class="wrap">
   <header>
     <h1><span class="m" aria-hidden="true"></span>ワードウルフ</h1>
-    <span class="pill" id="phasePill">読み込み中</span>
+    <div class="hdr-right"><button class="small" id="soundBtn" aria-expanded="false" aria-controls="soundPanel">サウンド</button><span class="pill" id="phasePill">読み込み中</span></div>
   </header>
+  <div class="panel" id="soundPanel" hidden>
+    <div class="vol"><label for="sfxVol">効果音</label><input type="range" id="sfxVol" min="0" max="100" step="5"><output id="sfxOut"></output></div>
+    <div class="vol"><label for="bgmVol">BGM</label><input type="range" id="bgmVol" min="0" max="100" step="5"><output id="bgmOut"></output></div>
+    <div class="row"><button class="small" id="bgmBtn">BGMを流す</button><span class="sub" id="bgmNote">通話しながらなら小さめがおすすめ</span></div>
+  </div>
+  <audio id="bgm" src="bgm.mp3" loop preload="none"></audio>
   <div id="notice" class="note" hidden></div>
   <main id="app" class="wrap" style="max-width:none;width:100%"></main>
   <div class="panel" id="scoreBox" hidden></div>
@@ -100,7 +111,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js";
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver3";
+const APP_VERSION = "ver4";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -301,7 +312,8 @@ function openRoom(c){
   const t = setTimeout(() => { if (!room) showNotice("部屋のデータを読み込めない。通信を確認してね。", true); }, 10000);
   unwatch = store.watch(roomPath(), v => {
     clearTimeout(t); loaded = true;
-    const prev = room?.round, prevEnc = room?.enc; room = v;
+    const prev = room?.round, prevEnc = room?.enc, before = room; room = v;
+    if (before) soundForChange(before, v);
     const key = code + "/" + pid;
     if (inRoom() && presenceKey !== key) { stopPresence?.(); presenceKey = key; stopPresence = store.presence(roomPath() + "/players/" + pid + "/online"); }
     else if (!inRoom() && presenceKey) { stopPresence?.(); stopPresence = null; presenceKey = ""; }
@@ -433,6 +445,8 @@ function updateTimer(){
     }
   }
   const t = $("#timer"); if (!t || !room) return;
+  const secLeft = Math.ceil((room.endsAt - Date.now()) / 1000);
+  if (secLeft >= 1 && secLeft <= 5 && secLeft !== snd.lastTick) { snd.lastTick = secLeft; SFX.tick(); }
   const left = room.endsAt - Date.now(), total = room.talkMs || (room.duration || 180) * 1000;
   t.textContent = left > 0 ? fmt(left) : "時間切れ"; t.classList.toggle("over", left <= 0);
   const b = $("#barFill"); if (b) b.style.width = Math.max(0, Math.min(100, left / total * 100)) + "%";
@@ -440,7 +454,8 @@ function updateTimer(){
 
 app.addEventListener("click", e => {
   const card = e.target.closest("#wordCard"); if (card) { reveal = !reveal; render(); return; }
-  const b = e.target.closest("button"); if (!b || b.type === "submit" && b.form) return;
+  const b = e.target.closest("button"); if (b && !b.disabled) SFX.click();
+  if (!b || b.type === "submit" && b.form) return;
   const d = b.dataset;
   if (d.kick) act.kick(d.kick);
   else if (d.dur) act.duration(Number(d.dur));
@@ -455,6 +470,73 @@ app.addEventListener("click", e => {
   else if (d.a && act[d.a]) act[d.a]();
 });
 app.addEventListener("keydown", e => { if (e.target.id === "wordCard" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); reveal = !reveal; render(); } });
+
+// ===== サウンド =====
+// 効果音はWeb Audioで合成(音声ファイルなし)、BGMは bgm.mp3。音量とBGMのオン/オフはこの端末に保存する
+const snd = {
+  sfx: Number(ls.get("ww_sfx") ?? 60), bgm: Number(ls.get("ww_bgmvol") ?? 30), bgmOn: ls.get("ww_bgmon") === "1",
+  ctx: null, lastTick: -1,
+};
+const bgmEl = $("#bgm");
+function audioCtx(){
+  if (!snd.ctx) { try { snd.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (snd.ctx.state === "suspended") snd.ctx.resume();
+  return snd.ctx;
+}
+// notes: [周波数Hz, 開始秒, 長さ秒] の並び
+function play(notes, type = "triangle", gain = 1){
+  if (!snd.sfx) return; const ctx = audioCtx(); if (!ctx) return;
+  const t0 = ctx.currentTime, vol = (snd.sfx / 100) * 0.25 * gain;
+  for (const [f, at, len] of notes) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + at); g.gain.linearRampToValueAtTime(vol, t0 + at + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+    o.connect(g).connect(ctx.destination); o.start(t0 + at); o.stop(t0 + at + len + 0.05);
+  }
+}
+const SFX = {
+  click:  () => play([[880, 0, .06]], "square", .35),
+  start:  () => play([[523, 0, .15], [659, .12, .15], [784, .24, .15], [1047, .36, .35]]),
+  vote:   () => play([[784, 0, .18], [587, .16, .3]]),
+  result: () => play([[392, 0, .12], [523, .12, .12], [659, .24, .12], [784, .36, .5]], "sawtooth", .5),
+  reroll: () => play([[700, 0, .08], [900, .07, .08], [1200, .14, .12]]),
+  tick:   () => play([[1320, 0, .07]], "sine", .8),
+  timeup: () => play([[220, 0, .45], [165, .2, .6]], "square", .45),
+  join:   () => play([[660, 0, .08], [990, .08, .12]], "sine"),
+};
+function applyBgm(){
+  bgmEl.volume = snd.bgm / 100;
+  if (snd.bgmOn && snd.bgm > 0) bgmEl.play().catch(() => {}); else bgmEl.pause();
+  $("#bgmBtn").textContent = snd.bgmOn ? "BGMを止める" : "BGMを流す";
+}
+function syncSoundUI(){
+  $("#sfxVol").value = snd.sfx; $("#sfxOut").textContent = snd.sfx;
+  $("#bgmVol").value = snd.bgm; $("#bgmOut").textContent = snd.bgm;
+  applyBgm();
+}
+$("#soundBtn").addEventListener("click", () => {
+  const p = $("#soundPanel"); p.hidden = !p.hidden; $("#soundBtn").setAttribute("aria-expanded", String(!p.hidden)); SFX.click();
+});
+$("#sfxVol").addEventListener("input", e => { snd.sfx = Number(e.target.value); $("#sfxOut").textContent = snd.sfx; ls.set("ww_sfx", snd.sfx); });
+$("#sfxVol").addEventListener("change", () => SFX.click());
+$("#bgmVol").addEventListener("input", e => { snd.bgm = Number(e.target.value); $("#bgmOut").textContent = snd.bgm; ls.set("ww_bgmvol", snd.bgm); applyBgm(); });
+$("#bgmBtn").addEventListener("click", () => { snd.bgmOn = !snd.bgmOn; ls.set("ww_bgmon", snd.bgmOn ? "1" : "0"); if (snd.bgmOn && !snd.bgm) { snd.bgm = 30; ls.set("ww_bgmvol", 30); } syncSoundUI(); });
+bgmEl.addEventListener("error", () => { $("#bgmBtn").disabled = true; $("#bgmNote").textContent = "BGMのファイル(bgm.mp3)が読み込めなかった"; });
+// ブラウザは操作があるまで音を出せないので、最初のタップで音を有効にして、BGMがオンなら流し始める
+document.addEventListener("pointerdown", () => { audioCtx(); if (snd.bgmOn) applyBgm(); }, { once: true });
+syncSoundUI();
+
+// 状態が変わったときの効果音(全員の端末で鳴る)
+function soundForChange(before, after){
+  if (!after || !inRoom()) return;
+  if (before?.phase !== after.phase) {
+    if (after.phase === "talk") SFX.start();
+    else if (after.phase === "vote") (before?.endsAt && Date.now() >= before.endsAt - 500 ? SFX.timeup : SFX.vote)();
+    else if (after.phase === "result") SFX.result();
+  } else if (after.phase === "talk" && before?.enc !== after.enc) SFX.reroll();
+  else if (after.phase === "lobby" && before && Object.keys(after.players || {}).length > Object.keys(before.players || {}).length) SFX.join();
+}
 
 // ===== 起動 =====
 try { store = await makeStore(); }
