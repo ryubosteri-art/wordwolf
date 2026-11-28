@@ -7,7 +7,7 @@
 |---|---|
 | index.html | アプリ本体 |
 | firebase-config.js | Firebase の接続設定(プロジェクト `wordwolf-1f533` で設定済み) |
-| topics.js | お題リスト(275組。自由に追加OK) |
+| topics.js | お題リスト(320組。自由に追加OK) |
 
 ## 公開のしかた(GitHub Pages)
 Firebase の準備(データベース作成・ルール設定・接続設定)はもう終わっているので、あとは公開するだけ。
