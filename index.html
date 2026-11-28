@@ -107,7 +107,7 @@ details ul{margin:8px 0 0;padding-left:1.2em}
       <li>画面を進めるのは部屋を作ったホスト。投票は全員がそれぞれ入れる。ホストは参加者リストの「ホストを渡す」で交代できる。ホストが部屋を出たり接続が切れたりしたら、数秒で自動的にほかの人に移る。</li>
     </ul>
   </details>
-  <p class="sub" style="margin:0;text-align:center">BGM: 魔王魂「Shining Star」「Halzion」「Burning Heart」/ しゃろう「野良猫は宇宙を目指した」/ KK「なんでしょう?」/ ニコニ・コモンズ nc247790</p>
+  <p class="sub" style="margin:0;text-align:center">BGM: 魔王魂「Shining Star」「Halzion」「Burning Heart」/ しゃろう「野良猫は宇宙を目指した」/ KK「なんでしょう?」/ ニコニ・コモンズ nc247790、nc265249(開始の音)</p>
 </div>
 
 <script type="module">
@@ -115,7 +115,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js?v=12";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver14";
+const APP_VERSION = "ver15";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -517,9 +517,25 @@ function play(notes, type = "triangle", gain = 1){
     o.connect(g).connect(ctx.destination); o.start(t0 + at); o.stop(t0 + at + len + 0.05);
   }
 }
+// 音声ファイルの効果音(効果音の音量バーに従う)。読み込めていなければ false を返して合成音に任せる
+const CLIPS = { start: "se/start.mp3" }, clipBuf = {};
+async function loadClips(){
+  const ctx = audioCtx(); if (!ctx) return;
+  for (const [k, f] of Object.entries(CLIPS)) {
+    if (clipBuf[k]) continue;
+    try { clipBuf[k] = await ctx.decodeAudioData(await (await fetch(f)).arrayBuffer()); } catch (e) { console.error(e); }
+  }
+}
+function playClip(k){
+  const buf = clipBuf[k], ctx = snd.ctx; if (!buf || !ctx) return false;
+  if (!snd.sfx) return true;
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buf; g.gain.value = snd.sfx / 100; src.connect(g).connect(ctx.destination); src.start();
+  return true;
+}
 const SFX = {
   click:  () => play([[880, 0, .06]], "square", .35),
-  start:  () => play([[523, 0, .15], [659, .12, .15], [784, .24, .15], [1047, .36, .35]]),
+  start:  () => playClip("start") || play([[523, 0, .15], [659, .12, .15], [784, .24, .15], [1047, .36, .35]]),
   vote:   () => play([[784, 0, .18], [587, .16, .3]]),
   result: () => play([[392, 0, .12], [523, .12, .12], [659, .24, .12], [784, .36, .5]], "sawtooth", .5),
   reroll: () => play([[700, 0, .08], [900, .07, .08], [1200, .14, .12]]),
@@ -563,7 +579,7 @@ $("#bgmNext").addEventListener("click", () => { SFX.click(); nextTrack(); });
 // 1曲終わったら次の曲へ(最後の曲のあとは最初に戻る)
 bgmEl.addEventListener("ended", nextTrack);
 // ブラウザは操作があるまで音を出せないので、最初のタップで音を有効にして、BGMがオンなら流し始める
-document.addEventListener("pointerdown", () => { audioCtx(); if (snd.bgmOn) applyBgm(); }, { once: true });
+document.addEventListener("pointerdown", () => { audioCtx(); loadClips(); if (snd.bgmOn) applyBgm(); }, { once: true });
 syncSoundUI();
 
 // 状態が変わったときの効果音(全員の端末で鳴る)
