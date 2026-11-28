@@ -197,14 +197,20 @@ function tally(){
   const top = Object.keys(count).filter(k => count[k] === max && max > 0);
   return { count, executed: top.length === 1 ? top[0] : null, tie: top.length !== 1 };
 }
-function outcome(){
+function outcome(rev = room.reversal){
   const sec = secret(); if (!sec) return null;
   const t = tally(), caught = t.executed === sec.wolf;
-  const winner = !caught ? "wolf" : room.reversal === "hit" ? "wolf" : room.reversal === "miss" ? "citizen" : null;
+  const winner = !caught ? "wolf" : rev === "hit" ? "wolf" : rev === "miss" ? "citizen" : null;
   return { ...t, caught, winner, sec };
 }
 
 // ===== 操作 =====
+function scoreUpd(o){
+  if (!o?.winner || room.scored === room.round) return {};
+  const upd = { scored: room.round };
+  roster().forEach(id => { if ((o.winner === "wolf") === (id === o.sec.wolf)) upd["scores/" + id] = (room.scores?.[id] || 0) + 1; });
+  return upd;
+}
 function drawTopic(ids){
   let used = room.used || []; if (used.length >= TOPICS.length) used = [];
   const pool = TOPICS.map((_, i) => i).filter(i => !used.includes(i));
@@ -255,15 +261,10 @@ const act = {
   },
   toVote(){ write(() => store.update(roomPath(), { phase: "vote" })); },
   vote(target){ write(() => store.update(roomPath(), { [`votes/${room.round}/${pid}`]: target })); },
-  toResult(){ write(() => store.update(roomPath(), { phase: "result" })); },
-  reversal(v){ write(() => store.update(roomPath(), { reversal: v })); },
-  record(){
-    const o = outcome(); if (!o?.winner || room.scored === room.round) return;
-    const upd = { scored: room.round };
-    roster().forEach(id => { if ((o.winner === "wolf") === (id === o.sec.wolf)) upd["scores/" + id] = (room.scores?.[id] || 0) + 1; });
-    write(() => store.update(roomPath(), upd));
-  },
-  toLobby(){ write(() => store.update(roomPath(), { phase: "lobby" })); },
+  // 勝敗が決まった時点で、同じ書き込みの中でスコアも記録する
+  toResult(){ write(() => store.update(roomPath(), { phase: "result", ...scoreUpd(outcome()) })); },
+  reversal(v){ write(() => store.update(roomPath(), { reversal: v, ...scoreUpd(outcome(v)) })); },
+  toLobby(){ write(() => store.update(roomPath(), { phase: "lobby", ...scoreUpd(outcome()) })); },
   reset(){ confirmReset = false; write(() => store.update(roomPath(), { scores: null, votes: null, scored: 0, round: 0, phase: "lobby", enc: null, used: [] })); },
   async leave(){
     if (room && inRoom()) {
@@ -374,7 +375,7 @@ function render(){
           <div class="row">${hostOnly(`<button data-rev="hit" ${busy ? "disabled" : ""}>当たった</button><button data-rev="miss" ${busy ? "disabled" : ""}>外れた</button>`, "当たったかどうかはホストが入力するよ。")}</div></div>`;
         if (o.winner) h += `<div class="panel"><p class="result-head ${o.winner === "wolf" ? "win-w" : "win-c"}">${o.winner === "wolf" ? "ウルフの勝ち" : "市民の勝ち"}</p>
           <p class="sub" style="text-align:center;margin:0">${o.winner === "wolf" ? (o.caught ? "お題を当てて逆転!" : o.tie ? "同票でウルフが逃げ切った" : "ウルフは見つからなかった") : "ウルフを見つけ出した"}</p>
-          <div class="row" style="justify-content:center;margin-top:12px">${hostOnly(`${room.scored === room.round ? '<span class="sub">スコアに記録済み</span>' : `<button data-a="record" ${busy ? "disabled" : ""}>スコアに記録</button>`}
+          <div class="row" style="justify-content:center;margin-top:12px">${hostOnly(`${room.scored === room.round ? '<span class="sub">スコアに記録したよ</span>' : ""}
           <button class="primary" data-a="toLobby" ${busy ? "disabled" : ""}>次のラウンドへ</button>`, "ホストが次のラウンドに進めるのを待ってね。")}</div></div>`;
       }
     }
