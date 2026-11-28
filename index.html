@@ -217,13 +217,15 @@ function drawTopic(ids){
 const act = {
   async create(){
     let c;
-    for (let i = 0; i < 5; i++) { c = rid(4).toUpperCase(); if (!(await store.get("rooms/" + c))) break; }
+    // 部屋コードは数字4桁(0000〜9999)。使われていない番号が見つかるまで引き直す
+    for (let i = 0; i < 20; i++) { c = String(crypto.getRandomValues(new Uint16Array(1))[0] % 10000).padStart(4, "0"); if (!(await store.get("rooms/" + c + "/createdAt"))) break; }
     await store.set("rooms/" + c, { createdAt: Date.now(), host: pid, phase: "lobby", round: 0, duration: 180, used: [] });
     openRoom(c);
   },
   async joinCode(c){
-    c = c.trim().toUpperCase();
-    if (!/^[A-Z0-9]{4}$/.test(c)) { showNotice("部屋コードは4文字だよ。", true); return; }
+    // 全角数字やスペースが混ざっても受け付ける(前に作った英字コードの部屋にも入れる)
+    c = c.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/\s/g, "").toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(c)) { showNotice("部屋コードは数字4桁だよ。", true); return; }
     if (!(await store.get("rooms/" + c + "/createdAt"))) { showNotice("その部屋は見つからなかった。コードを確認してね。", true); return; }
     showNotice(""); openRoom(c);
   },
@@ -311,7 +313,7 @@ function render(){
     pill.textContent = store.mode === "local" ? "テストモード" : "ようこそ";
     h += `<div class="panel"><h2>部屋を作る</h2><p class="sub">作った人が部屋コードと招待リンクを友達に送ってね。</p>
       <button class="primary" data-a="create">新しい部屋を作る</button></div>
-      <div class="panel"><h2>部屋に入る</h2><form class="row" id="codeForm"><input id="codeIn" placeholder="部屋コード(4文字)" maxlength="4" autocomplete="off" style="flex:1;text-transform:uppercase"><button>入る</button></form></div>`;
+      <div class="panel"><h2>部屋に入る</h2><form class="row" id="codeForm"><input id="codeIn" placeholder="部屋コード(数字4桁)" maxlength="8" inputmode="numeric" autocomplete="off" style="flex:1"><button>入る</button></form></div>`;
   } else if (!room) {
     pill.textContent = loaded ? "部屋なし" : "読み込み中";
     h += loaded ? `<div class="panel"><h2>部屋 ${esc(code)} が見つからない</h2><p class="sub">コードが違うか、部屋が消されたみたい。</p><button data-a="leave">最初の画面へ</button></div>`
