@@ -42,6 +42,7 @@ input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--
 .seats{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .seat{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:var(--bg)}
 .seat .n{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.seat.off{opacity:.5}
 .tag{font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--moon);color:#3a2a00}
 .card{border-radius:18px;padding:28px 16px;text-align:center;background:var(--wolf);color:#fff;cursor:pointer;user-select:none;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:6px}
 .card .lbl{font-size:12px;letter-spacing:.14em;opacity:.85}
@@ -211,7 +212,7 @@ const act = {
   kick(id){ write(() => store.update(roomPath(), { ["players/" + id]: null })); },
   duration(sec){ write(() => store.update(roomPath(), { duration: sec })); },
   start(){
-    const ps = players(); if (ps.length < 3) return;
+    const ps = players().filter(p => isOnline(p.id)); if (ps.length < 3) return;
     let used = room.used || []; if (used.length >= TOPICS.length) used = [];
     const pool = TOPICS.map((_, i) => i).filter(i => !used.includes(i));
     const ti = pool[Math.floor(Math.random() * pool.length)];
@@ -283,21 +284,22 @@ function render(){
       <div class="row"><button class="small" data-a="leave">部屋を出る</button></div>`;
   } else {
     pill.textContent = PHASE[room.phase] + (room.round ? " ・ 第" + room.round + "ラウンド" : "");
-    const ps = players(), playing = roster().includes(pid);
+    const ps = players(), on = ps.filter(p => isOnline(p.id)), playing = roster().includes(pid);
     if (room.phase !== "lobby" && !playing) {
       h += `<div class="panel sub">今のラウンドが終わるまで待ってね。次のラウンドから参加できるよ。</div>`;
     } else if (room.phase === "lobby") {
       h += `<div class="panel"><div class="row" style="justify-content:space-between"><div><span class="sub">部屋コード</span><div class="code">${esc(code)}</div></div>
         <button data-a="copyLink">招待リンクをコピー</button></div></div>
-        <div class="panel"><h2>参加者 <span class="sub">(${ps.length}人・3人以上で開始)</span></h2>
-        <div class="seats">${ps.map(p => `<div class="seat"><span class="n">${esc(p.name)}</span>${p.id === room.host ? '<span class="pill">ホスト</span>' : ""}${p.id === pid ? '<span class="tag">あなた</span>' : ""}
+        <div class="panel"><h2>参加者 <span class="sub">(${on.length}人・3人以上で開始)</span></h2>
+        <div class="seats">${ps.map(p => `<div class="seat${isOnline(p.id) ? "" : " off"}"><span class="n">${esc(p.name)}</span>${p.id === room.host ? '<span class="pill">ホスト</span>' : ""}${p.id === pid ? '<span class="tag">あなた</span>' : ""}
           ${isOnline(p.id) ? "" : '<span class="sub">オフライン</span>'}<span class="sub">${room.scores?.[p.id] || 0}勝</span>
-          ${isHost() && p.id !== pid ? `<button class="small" data-give="${esc(p.id)}">ホストを渡す</button>` : ""}
-          ${isHost() && p.id !== pid ? `<button class="x" data-kick="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button>` : ""}</div>`).join("")}</div></div>
+          ${isHost() && p.id !== pid && isOnline(p.id) ? `<button class="small" data-give="${esc(p.id)}">ホストを渡す</button>` : ""}
+          ${isHost() && p.id !== pid ? `<button class="x" data-kick="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button>` : ""}</div>`).join("")}</div>
+        ${on.length < ps.length ? '<p class="sub" style="margin:0">オフラインの人は次のラウンドに入らないよ。同じ端末で開き直せば、名前とスコアはそのまま戻れる。</p>' : ""}</div>
         <div class="panel"><h2>設定</h2>
           <div class="row"><span class="sub">トーク時間</span>${isHost() ? [120, 180, 240, 300].map(s => `<button class="small ${room.duration === s ? "sel" : ""}" data-dur="${s}">${s / 60}分</button>`).join("") : `<b>${(room.duration || 180) / 60}分</b>`}</div>
-          <div class="row" style="margin-top:14px">${hostOnly(`<button class="primary" data-a="start" ${ps.length < 3 || busy ? "disabled" : ""}>ゲーム開始</button>`, "ホストがゲームを始めるのを待ってね。")}
-          ${ps.length < 3 ? '<span class="sub">あと' + (3 - ps.length) + '人</span>' : ""}</div></div>`;
+          <div class="row" style="margin-top:14px">${hostOnly(`<button class="primary" data-a="start" ${on.length < 3 || busy ? "disabled" : ""}>ゲーム開始</button>`, "ホストがゲームを始めるのを待ってね。")}
+          ${on.length < 3 ? '<span class="sub">あと' + (3 - on.length) + '人</span>' : ""}</div></div>`;
     } else if (room.phase === "talk" || room.phase === "vote") {
       const sec = secret(), word = sec ? (pid === sec.wolf ? sec.minor : sec.major) : "?";
       if (room.phase === "talk") h += `<div class="panel"><div class="timer" id="timer">-:--</div><div class="bar"><i id="barFill"></i></div>
@@ -310,7 +312,7 @@ function render(){
         h += `<div class="panel"><h2>ウルフだと思う人に投票</h2>
           <div class="grid">${roster().filter(id => id !== pid).map(id => `<button data-vote="${esc(id)}" class="${mine === id ? "sel" : ""}" ${busy ? "disabled" : ""}>${esc(nameOf(id))}</button>`).join("")}</div>
           <p class="sub" style="margin:8px 0 0">${mine ? "投票済み。結果発表までは変更できるよ。" : "まだ投票してないよ。"}</p>
-          <p class="sub" style="margin:4px 0 0">${roster().map(id => (rv[id] ? "✓" : "・") + esc(nameOf(id))).join("　")}</p></div>
+          <p class="sub" style="margin:4px 0 0">${roster().map(id => (rv[id] ? "✓" : "・") + esc(nameOf(id)) + (isOnline(id) ? "" : "(オフライン)")).join("　")}</p></div>
           <div class="row">${hostOnly(`<button class="primary" data-a="toResult" ${busy || n === 0 ? "disabled" : ""}>結果を見る</button>`, "全員投票したら、ホストが結果を開くよ。")}<span class="sub">${n}/${roster().length}人が投票</span></div>`;
       }
     } else if (room.phase === "result") {
