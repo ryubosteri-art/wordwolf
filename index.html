@@ -112,11 +112,14 @@ async function makeStore(){
       update: (path, obj) => F.update(F.ref(db, path), obj),
       set: (path, val) => F.set(F.ref(db, path), val),
       // 接続が切れたら自動で online:false にする(再接続のたびに登録し直す)
+      // 戻り値の関数を呼ぶと、監視をやめて切断時の予約も取り消す
       presence(path){
-        return F.onValue(F.ref(db, ".info/connected"), s => {
+        const r = F.ref(db, path);
+        const off = F.onValue(F.ref(db, ".info/connected"), s => {
           if (s.val() !== true) return;
-          F.onDisconnect(F.ref(db, path)).set(false).then(() => F.set(F.ref(db, path), true));
+          F.onDisconnect(r).set(false).then(() => F.set(r, true));
         });
+        return () => { off(); return F.onDisconnect(r).cancel(); };
       },
     };
   }
@@ -140,7 +143,7 @@ async function makeStore(){
     get: async path => getAt(load(), path),
     async update(path, obj){ const r = load(); for (const k in obj) setAt(r, path + "/" + k, obj[k]); save(r); },
     async set(path, val){ const r = load(); setAt(r, path, val); save(r); },
-    presence(){ return () => {}; },   // テストモードでは接続状態を追わない
+    presence(){ return () => Promise.resolve(); },   // テストモードでは接続状態を追わない
   };
 }
 
@@ -155,14 +158,14 @@ const KEY = "wolf-moon";
 const enc = o => { const b = new TextEncoder().encode(JSON.stringify(o)); let s = ""; b.forEach((v, i) => s += String.fromCharCode(v ^ KEY.charCodeAt(i % KEY.length))); return btoa(s); };
 const dec = str => { try { const s = atob(str), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) ^ KEY.charCodeAt(i % KEY.length); return JSON.parse(new TextDecoder().decode(b)); } catch { return null; } };
 
-const players = () => Object.entries(room?.players || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.joinedAt - b.joinedAt);
+const players = () => Object.entries(room?.players || {}).filter(([, p]) => p && p.name).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.joinedAt - b.joinedAt);
 const roster = () => room?.roster || [];                 // ラウンド開始時の参加者
 const nameOf = id => room?.players?.[id]?.name || "(退出)";
 const secret = () => room?.enc ? dec(room.enc) : null;
 const roundVotes = () => room?.votes?.[room.round] || {};
-const inRoom = () => !!room?.players?.[pid];
+const inRoom = () => !!room?.players?.[pid]?.name;
 const isHost = () => !!room && room.host === pid;
-const isOnline = id => !!room?.players?.[id] && room.players[id].online !== false;
+const isOnline = id => !!room?.players?.[id]?.name && room.players[id].online !== false;
 const hostAlive = () => !!room?.host && isOnline(room.host);
 // ホストには操作ボタン、それ以外には待機メッセージ
 const hostOnly = (html, wait) => isHost() ? html : `<p class="sub" style="margin:0">${wait}</p>`;
@@ -237,7 +240,19 @@ const act = {
   },
   toLobby(){ write(() => store.update(roomPath(), { phase: "lobby" })); },
   reset(){ confirmReset = false; write(() => store.update(roomPath(), { scores: null, votes: null, scored: 0, round: 0, phase: "lobby", enc: null, used: [] })); },
-  leave(){ if (unwatch) unwatch(); stopPresence?.(); stopPresence = null; presenceKey = ""; room = null; code = null; history.replaceState(null, "", location.pathname); render(); },
+  async leave(){
+    if (room && inRoom()) {
+      try {
+        await stopPresence?.();
+        const upd = { ["players/" + pid]: null };
+        if (isHost()) { const next = players().find(p => p.id !== pid && isOnline(p.id)); upd.host = next ? next.id : null; }
+        await store.update(roomPath(), upd);
+      } catch (e) { console.error(e); }
+    } else await stopPresence?.();
+    if (unwatch) unwatch();
+    stopPresence = null; presenceKey = ""; room = null; code = null;
+    history.replaceState(null, "", location.pathname); render();
+  },
   async copyLink(){
     const url = location.origin + location.pathname + "?room=" + code;
     try { await navigator.clipboard.writeText(url); showNotice("招待リンクをコピーしたよ。LINEとかで送ってね。"); }
@@ -255,6 +270,7 @@ function openRoom(c){
     const prev = room?.round; room = v;
     const key = code + "/" + pid;
     if (inRoom() && presenceKey !== key) { stopPresence?.(); presenceKey = key; stopPresence = store.presence(roomPath() + "/players/" + pid + "/online"); }
+    else if (!inRoom() && presenceKey) { stopPresence?.(); stopPresence = null; presenceKey = ""; }
     if (room && room.round !== prev) reveal = false;
     render();
   }, e => showNotice("データを受け取れなくなった(" + (e.code || e.message) + ")。Firebaseのルール設定を確認してね。", true));
