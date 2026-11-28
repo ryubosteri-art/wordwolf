@@ -319,10 +319,10 @@ function render(){
     } else if (room.phase === "talk" || room.phase === "vote") {
       const sec = secret(), word = sec ? (pid === sec.wolf ? sec.minor : sec.major) : "?";
       if (room.phase === "talk") h += `<div class="panel"><div class="timer" id="timer">-:--</div><div class="bar"><i id="barFill"></i></div>
-        <p class="sub" style="text-align:center;margin:6px 0 0">お題そのものは言わずに、特徴やエピソードで会話しよう</p></div>`;
+        <p class="sub" style="text-align:center;margin:6px 0 0">お題そのものは言わずに、特徴やエピソードで会話しよう。時間切れで自動的に投票へ。</p></div>`;
       h += `<div class="card" id="wordCard" role="button" tabindex="0"><span class="lbl">${esc(nameOf(pid))} のお題</span>
         <span class="word">${reveal ? esc(word) : "●●●●"}</span><span class="hint">${reveal ? "タップで隠す" : "タップで表示"}</span></div>`;
-      if (room.phase === "talk") h += `<div class="row">${hostOnly(`<button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button>`, "話し合いが終わったら、ホストが投票に進めるよ。")}</div>`;
+      if (room.phase === "talk") h += `<div class="row">${hostOnly(`<button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button>`, "時間になると自動で投票に進むよ。早めに終わったらホストが進められる。")}</div>`;
       else {
         const rv = roundVotes(), mine = rv[pid], n = Object.keys(rv).length;
         h += `<div class="panel"><h2>ウルフだと思う人に投票</h2>
@@ -370,7 +370,16 @@ function render(){
   updateTimer();
 }
 
+let autoVoteRound = 0;
 function updateTimer(){
+  // 時間切れで自動的に投票へ。基本はホストの端末が切り替え、ホストが応答しなければ3秒後に誰かが代わりに切り替える
+  if (room?.phase === "talk" && roster().includes(pid) && autoVoteRound !== room.round) {
+    const over = Date.now() - room.endsAt;
+    if (over >= 0 && (isHost() || over > 3000)) {
+      autoVoteRound = room.round;
+      store.update(roomPath(), { phase: "vote" }).catch(e => { console.error(e); autoVoteRound = 0; });
+    }
+  }
   const t = $("#timer"); if (!t || !room) return;
   const left = room.endsAt - Date.now(), total = (room.duration || 180) * 1000;
   t.textContent = left > 0 ? fmt(left) : "時間切れ"; t.classList.toggle("over", left <= 0);
