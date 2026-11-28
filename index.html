@@ -100,7 +100,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js";
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver1";
+const APP_VERSION = "ver2";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -292,6 +292,7 @@ const act = {
 };
 
 function openRoom(c){
+  lastRoom = null;
   code = c; room = null; loaded = false;
   history.replaceState(null, "", "?room=" + c);
   if (unwatch) unwatch();
@@ -318,7 +319,9 @@ function render(){
   if (!code) {
     pill.textContent = store.mode === "local" ? "テストモード" : "ようこそ";
     h += `<div class="panel"><h2>部屋を作る</h2><p class="sub">作った人が部屋コードと招待リンクを友達に送ってね。</p>
-      <button class="primary" data-a="create">新しい部屋を作る</button></div>
+      <button class="primary" data-a="create">新しい部屋を作る</button></div>`;
+    if (lastRoom) h = `<div class="panel row"><span style="flex:1">さっきの部屋 <b>${esc(lastRoom)}</b> に戻る?</span><button class="primary" data-a="backRoom">戻る</button></div>` + h;
+    h += `
       <div class="panel"><h2>部屋に入る</h2><form class="row" id="codeForm"><input id="codeIn" placeholder="部屋コード(数字4桁)" maxlength="8" inputmode="numeric" autocomplete="off" style="flex:1"><button>入る</button></form></div>`;
   } else if (!room) {
     pill.textContent = loaded ? "部屋なし" : "読み込み中";
@@ -441,6 +444,7 @@ app.addEventListener("click", e => {
   else if (d.a === "askReset") { confirmReset = true; render(); }
   else if (d.a === "noReset") { confirmReset = false; render(); }
   else if (d.give) act.giveHost(d.give);
+  else if (d.a === "backRoom") { const c = lastRoom; lastRoom = null; openRoom(c); }
   else if (d.a === "askReroll") { confirmReroll = true; render(); }
   else if (d.a === "noReroll") { confirmReroll = false; render(); }
   else if (d.a && act[d.a]) act[d.a]();
@@ -454,8 +458,12 @@ if (store.mode === "local") {
   try { pid = sessionStorage.getItem("ww_pid") || rid(12); sessionStorage.setItem("ww_pid", pid); } catch { pid = rid(12); }
 } else { pid = ls.get("ww_pid") || rid(12); ls.set("ww_pid", pid); }
 if (store.mode === "local") showNotice("テストモード: firebase-config.js が未設定なので、このブラウザのタブ同士でだけ遊べるよ。");
+// リロードしたときはトップページへ(「さっきの部屋に戻る」を出す)。招待リンクから来たときは部屋に直接入る
 const q = new URLSearchParams(location.search).get("room");
-if (q) openRoom(q.toUpperCase()); else render();
+const isReload = performance.getEntriesByType("navigation")[0]?.type === "reload";
+let lastRoom = null;
+if (q && isReload) { lastRoom = q.toUpperCase(); history.replaceState(null, "", location.pathname); render(); }
+else if (q) openRoom(q.toUpperCase()); else render();
 tick = setInterval(updateTimer, 500);
 </script>
 </body>
