@@ -43,6 +43,11 @@ input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--
 .seat{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:var(--bg)}
 .seat .n{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
 .seat.off{opacity:.5}
+.dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.dot.off{background:var(--sub);opacity:.5}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:var(--bg);font-size:13px;font-weight:700}
+.chip.off{color:var(--sub);font-weight:400}
 .tag{font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--moon);color:#3a2a00}
 .card{border-radius:18px;padding:28px 16px;text-align:center;background:var(--wolf);color:#fff;cursor:pointer;user-select:none;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:6px}
 .card .lbl{font-size:12px;letter-spacing:.14em;opacity:.85}
@@ -82,7 +87,7 @@ details ul{margin:8px 0 0;padding-left:1.2em}
       <li>時間が来たら投票。最多票の人が追放される。同票なら追放なしでウルフの勝ち。</li>
       <li>ウルフが追放されても、多数派のお題を当てられたら逆転勝ち。</li>
       <li>勝った側に1点ずつ入る。</li>
-      <li>画面を進めるのは部屋を作ったホスト。投票は全員がそれぞれ入れる。ホストは参加者リストの「ホストを渡す」で交代できる。ホストの接続が切れたときだけ、ほかの人が「ホストになる」で引き継げる。</li>
+      <li>画面を進めるのは部屋を作ったホスト。投票は全員がそれぞれ入れる。ホストは参加者リストの「ホストを渡す」で交代できる。ホストが部屋を出たり接続が切れたりしたら、数秒で自動的にほかの人に移る。</li>
     </ul>
   </details>
 </div>
@@ -167,6 +172,13 @@ const inRoom = () => !!room?.players?.[pid]?.name;
 const isHost = () => !!room && room.host === pid;
 const isOnline = id => !!room?.players?.[id]?.name && room.players[id].online !== false;
 const hostAlive = () => !!room?.host && isOnline(room.host);
+// メンバーの接続状況(ゲーム中の画面上部に出す)
+function memberBar(){
+  const ps = players(); if (!ps.length) return "";
+  const on = ps.filter(p => isOnline(p.id)).length;
+  return `<div class="panel" style="padding-block:10px"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b style="font-size:13px">メンバー</b><span class="sub">${on}/${ps.length}人オンライン</span></div>
+    <div class="chips">${ps.map(p => `<span class="chip${isOnline(p.id) ? "" : " off"}"><span class="dot${isOnline(p.id) ? "" : " off"}"></span>${esc(p.name)}${p.id === room.host ? "(ホスト)" : ""}${p.id === pid ? "(あなた)" : ""}${isOnline(p.id) ? "" : " オフライン"}${room.phase !== "lobby" && !roster().includes(p.id) ? " 次から参加" : ""}</span>`).join("")}</div></div>`;
+}
 // ホストには操作ボタン、それ以外には待機メッセージ
 const hostOnly = (html, wait) => isHost() ? html : `<p class="sub" style="margin:0">${wait}</p>`;
 
@@ -305,13 +317,14 @@ function render(){
   } else {
     pill.textContent = PHASE[room.phase] + (room.round ? " ・ 第" + room.round + "ラウンド" : "");
     const ps = players(), on = ps.filter(p => isOnline(p.id)), playing = roster().includes(pid);
+    if (room.phase !== "lobby") h += memberBar();
     if (room.phase !== "lobby" && !playing) {
       h += `<div class="panel sub">今のラウンドが終わるまで待ってね。次のラウンドから参加できるよ。</div>`;
     } else if (room.phase === "lobby") {
       h += `<div class="panel"><div class="row" style="justify-content:space-between"><div><span class="sub">部屋コード</span><div class="code">${esc(code)}</div></div>
         <button data-a="copyLink">招待リンクをコピー</button></div></div>
         <div class="panel"><h2>参加者 <span class="sub">(${on.length}人・3人以上で開始)</span></h2>
-        <div class="seats">${ps.map(p => `<div class="seat${isOnline(p.id) ? "" : " off"}"><span class="n">${esc(p.name)}</span>${p.id === room.host ? '<span class="pill">ホスト</span>' : ""}${p.id === pid ? '<span class="tag">あなた</span>' : ""}
+        <div class="seats">${ps.map(p => `<div class="seat${isOnline(p.id) ? "" : " off"}"><span class="dot${isOnline(p.id) ? "" : " off"}" title="${isOnline(p.id) ? "オンライン" : "オフライン"}"></span><span class="n">${esc(p.name)}</span>${p.id === room.host ? '<span class="pill">ホスト</span>' : ""}${p.id === pid ? '<span class="tag">あなた</span>' : ""}
           ${isOnline(p.id) ? "" : '<span class="sub">オフライン</span>'}<span class="sub">${room.scores?.[p.id] || 0}勝</span>
           ${isHost() && p.id !== pid && isOnline(p.id) ? `<button class="small" data-give="${esc(p.id)}">ホストを渡す</button>` : ""}
           ${isHost() && p.id !== pid ? `<button class="x" data-kick="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button>` : ""}</div>`).join("")}</div>
@@ -353,7 +366,7 @@ function render(){
           <button class="primary" data-a="toLobby" ${busy ? "disabled" : ""}>次のラウンドへ</button>`, "ホストが次のラウンドに進めるのを待ってね。")}</div></div>`;
       }
     }
-    if (!hostAlive()) h += `<div class="panel row"><span style="flex:1">ホスト${room.host && room.players?.[room.host] ? "(" + esc(nameOf(room.host)) + ")の接続が切れてる" : "がいない"}よ。誰かがホストになると進められる。</span><button class="primary" data-a="takeHost" ${busy ? "disabled" : ""}>ホストになる</button></div>`;
+    if (!hostAlive()) h += `<div class="panel row"><span style="flex:1">ホスト${room.host && room.players?.[room.host] ? "(" + esc(nameOf(room.host)) + ")の接続が切れてる" : "がいない"}よ。数秒で自動的にほかの人に移るけど、すぐ進めたいなら押してね。</span><button class="primary" data-a="takeHost" ${busy ? "disabled" : ""}>ホストになる</button></div>`;
     if (confirmReset) h += `<div class="panel row"><span>スコアと投票を全部消す? (参加者は残るよ)</span><button data-a="reset">消す</button><button data-a="noReset">やめる</button></div>`;
     h += `<div class="row"><button class="small" data-a="leave">部屋を出る</button><span style="margin-left:auto"></span>
       ${isHost() ? `<button class="small" data-a="askReset">全部リセット</button>` : ""}</div>`;
@@ -374,8 +387,17 @@ function render(){
   updateTimer();
 }
 
-let autoVoteRound = 0;
+let autoVoteRound = 0, hostMissingSince = 0;
+function autoHost(){
+  // ホストがいない・オフラインが5秒続いたら、オンラインで一番先に入った人が自動でホストになる
+  if (!room || !inRoom() || hostAlive()) { hostMissingSince = 0; return; }
+  const next = players().find(p => isOnline(p.id));
+  if (!next || next.id !== pid) return;
+  if (!hostMissingSince) { hostMissingSince = Date.now(); return; }
+  if (Date.now() - hostMissingSince > 5000 && !busy) { hostMissingSince = 0; act.takeHost(); }
+}
 function updateTimer(){
+  autoHost();
   // 時間切れで自動的に投票へ。基本はホストの端末が切り替え、ホストが応答しなければ3秒後に誰かが代わりに切り替える
   if (room?.phase === "talk" && roster().includes(pid) && autoVoteRound !== room.round) {
     const over = Date.now() - room.endsAt;
