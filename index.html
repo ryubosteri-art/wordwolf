@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>みんなのワードウルフ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<style>
+:root{
+  --bg:#eaf0f4; --panel:#ffffff; --ink:#1f2b3a; --sub:#5d6b7c; --line:#d3dde6;
+  --moon:#f0b429; --wolf:#5a48c8; --wolf-soft:#e7e3fb; --ok:#23845a; --ng:#c2410c;
+  --display:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",system-ui,sans-serif;
+  --body:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#18202b; --panel:#222c39; --ink:#e8eef5; --sub:#9fb0c3; --line:#34404f;
+  --moon:#f5c451; --wolf:#9c8cf5; --wolf-soft:#2f2a52; --ok:#4cc38a; --ng:#f28b5b; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.7;
+  padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:800;font-size:26px;margin:0;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
+h1 .m{width:22px;height:22px;border-radius:50%;background:var(--moon);box-shadow:inset -6px -3px 0 0 color-mix(in srgb,var(--moon) 60%,var(--bg))}
+h2{font-family:var(--display);font-size:17px;margin:0 0 8px}
+.pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--wolf-soft);color:var(--wolf);letter-spacing:.06em}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.sub{color:var(--sub);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;font-weight:700;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--wolf)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--moon);outline-offset:2px}
+button.primary{background:var(--wolf);border-color:var(--wolf);color:#fff}
+button.sel{background:var(--wolf-soft);border-color:var(--wolf);color:var(--wolf)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.small{padding:4px 10px;font-size:13px}
+button.x{padding:0 8px;border:none;background:none;color:var(--sub)}
+input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.code{font-family:var(--display);font-weight:800;font-size:28px;letter-spacing:.2em}
+.seats{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.seat{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:var(--bg)}
+.seat .n{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.tag{font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--moon);color:#3a2a00}
+.card{border-radius:18px;padding:28px 16px;text-align:center;background:var(--wolf);color:#fff;cursor:pointer;user-select:none;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.card .lbl{font-size:12px;letter-spacing:.14em;opacity:.85}
+.card .word{font-family:var(--display);font-weight:800;font-size:clamp(30px,9vw,46px);line-height:1.25;overflow-wrap:anywhere}
+.card .hint{font-size:12px;opacity:.8}
+.timer{font-family:var(--display);font-weight:800;font-size:40px;text-align:center;font-variant-numeric:tabular-nums}
+.timer.over{color:var(--ng)}
+.bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--moon)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.result-head{font-family:var(--display);font-weight:800;font-size:24px;text-align:center;margin:0 0 4px}
+.win-w{color:var(--wolf)} .win-c{color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:12px;color:var(--sub);font-weight:700}
+td.num,th.num{text-align:right}
+.note{font-size:13px;padding:10px 12px;border-radius:10px;background:var(--wolf-soft)}
+.warn{background:color-mix(in srgb,var(--ng) 14%,var(--panel))}
+details summary{cursor:pointer;font-weight:700}
+details ul{margin:8px 0 0;padding-left:1.2em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="m" aria-hidden="true"></span>ワードウルフ</h1>
+    <span class="pill" id="phasePill">読み込み中</span>
+  </header>
+  <div id="notice" class="note" hidden></div>
+  <main id="app" class="wrap" style="max-width:none;width:100%"></main>
+  <div class="panel" id="scoreBox" hidden></div>
+  <details class="panel">
+    <summary>ルール</summary>
+    <ul>
+      <li>みんなに似ているけど違う2つのお題のどちらかが配られる。少数派の1人が「ウルフ」。</li>
+      <li>ウルフ本人も自分がウルフだとは知らない。会話しながら、誰が違うお題か探そう。</li>
+      <li>時間が来たら投票。最多票の人が追放される。同票なら追放なしでウルフの勝ち。</li>
+      <li>ウルフが追放されても、多数派のお題を当てられたら逆転勝ち。</li>
+      <li>勝った側に1点ずつ入る。ボタンは誰が押してもOK。</li>
+    </ul>
+  </details>
+</div>
+
+<script type="module">
+import { firebaseConfig } from "./firebase-config.js";
+import { TOPICS } from "./topics.js";
+
+const $ = s => document.querySelector(s);
+const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const rid = (n = 10) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+const ls = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch {} } };
+function showNotice(text, warn){ notice.hidden = !text; notice.textContent = text || ""; notice.classList.toggle("warn", !!warn); }
+
+// ===== 保存先(Firebase か テストモード) =====
+async function makeStore(){
+  if (firebaseConfig) {
+    const V = "10.12.2";
+    const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+    const F = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-database.js`);
+    const db = F.getDatabase(initializeApp(firebaseConfig));
+    return {
+      mode: "firebase",
+      watch: (path, cb, err) => F.onValue(F.ref(db, path), s => cb(s.val()), err),
+      get: async path => (await F.get(F.ref(db, path))).val(),
+      update: (path, obj) => F.update(F.ref(db, path), obj),
+      set: (path, val) => F.set(F.ref(db, path), val),
+    };
+  }
+  // テストモード: 同じブラウザのタブ間だけで共有
+  const KEY = "ww_local_db", ch = new BroadcastChannel("ww_local");
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  const parts = p => p.split("/").filter(Boolean);
+  const getAt = (root, p) => parts(p).reduce((o, k) => (o == null ? null : o[k] ?? null), root);
+  const setAt = (root, p, v) => {
+    const ks = parts(p); let o = root;
+    for (let i = 0; i < ks.length - 1; i++) { if (typeof o[ks[i]] !== "object" || o[ks[i]] === null) o[ks[i]] = {}; o = o[ks[i]]; }
+    if (v === null || v === undefined) delete o[ks.at(-1)]; else o[ks.at(-1)] = JSON.parse(JSON.stringify(v));
+  };
+  const listeners = new Set();
+  const fire = () => { const r = load(); listeners.forEach(l => l.cb(getAt(r, l.path))); };
+  ch.onmessage = fire;
+  const save = r => { localStorage.setItem(KEY, JSON.stringify(r)); ch.postMessage(1); setTimeout(fire, 0); };
+  return {
+    mode: "local",
+    watch(path, cb){ const l = { path, cb }; listeners.add(l); setTimeout(() => cb(getAt(load(), path)), 0); return () => listeners.delete(l); },
+    get: async path => getAt(load(), path),
+    async update(path, obj){ const r = load(); for (const k in obj) setAt(r, path + "/" + k, obj[k]); save(r); },
+    async set(path, val){ const r = load(); setAt(r, path, val); save(r); },
+  };
+}
+
+// ===== 状態 =====
+let store, room = null, code = null, unwatch = null, tick = null;
+let reveal = false, busy = false, confirmReset = false, loaded = false;
+let pid;  // この端末のプレイヤーID(テストモードではタブごと)
+const roomPath = () => "rooms/" + code;
+
+// 軽い難読化(データを見ても一目ではお題が分からないように)
+const KEY = "wolf-moon";
+const enc = o => { const b = new TextEncoder().encode(JSON.stringify(o)); let s = ""; b.forEach((v, i) => s += String.fromCharCode(v ^ KEY.charCodeAt(i % KEY.length))); return btoa(s); };
+const dec = str => { try { const s = atob(str), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) ^ KEY.charCodeAt(i % KEY.length); return JSON.parse(new TextDecoder().decode(b)); } catch { return null; } };
+
+const players = () => Object.entries(room?.players || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.joinedAt - b.joinedAt);
+const roster = () => room?.roster || [];                 // ラウンド開始時の参加者
+const nameOf = id => room?.players?.[id]?.name || "(退出)";
+const secret = () => room?.enc ? dec(room.enc) : null;
+const roundVotes = () => room?.votes?.[room.round] || {};
+const inRoom = () => !!room?.players?.[pid];
+
+async function write(fn){
+  if (busy) return; busy = true; render();
+  try { await fn(); showNotice(""); }
+  catch (e) { console.error(e); showNotice("保存できなかった。通信を確認してもう一度押してね。(" + (e.code || e.message) + ")", true); }
+  finally { busy = false; render(); }
+}
+
+function tally(){
+  const count = {}; roster().forEach(id => count[id] = 0);
+  Object.values(roundVotes()).forEach(t => { if (t in count) count[t]++; });
+  const max = Math.max(0, ...Object.values(count));
+  const top = Object.keys(count).filter(k => count[k] === max && max > 0);
+  return { count, executed: top.length === 1 ? top[0] : null, tie: top.length !== 1 };
+}
+function outcome(){
+  const sec = secret(); if (!sec) return null;
+  const t = tally(), caught = t.executed === sec.wolf;
+  const winner = !caught ? "wolf" : room.reversal === "hit" ? "wolf" : room.reversal === "miss" ? "citizen" : null;
+  return { ...t, caught, winner, sec };
+}
+
+// ===== 操作 =====
+const act = {
+  async create(){
+    let c;
+    for (let i = 0; i < 5; i++) { c = rid(4).toUpperCase(); if (!(await store.get("rooms/" + c))) break; }
+    await store.set("rooms/" + c, { createdAt: Date.now(), phase: "lobby", round: 0, duration: 180, used: [] });
+    openRoom(c);
+  },
+  async joinCode(c){
+    c = c.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(c)) { showNotice("部屋コードは4文字だよ。", true); return; }
+    if (!(await store.get("rooms/" + c + "/createdAt"))) { showNotice("その部屋は見つからなかった。コードを確認してね。", true); return; }
+    showNotice(""); openRoom(c);
+  },
+  join(name){
+    name = name.trim().slice(0, 16); if (!name) return;
+    ls.set("ww_name", name);
+    write(() => store.update(roomPath(), { ["players/" + pid]: { name, joinedAt: room?.players?.[pid]?.joinedAt || Date.now() } }));
+  },
+  kick(id){ write(() => store.update(roomPath(), { ["players/" + id]: null })); },
+  duration(sec){ write(() => store.update(roomPath(), { duration: sec })); },
+  start(){
+    const ps = players(); if (ps.length < 3) return;
+    let used = room.used || []; if (used.length >= TOPICS.length) used = [];
+    const pool = TOPICS.map((_, i) => i).filter(i => !used.includes(i));
+    const ti = pool[Math.floor(Math.random() * pool.length)];
+    const pair = Math.random() < .5 ? TOPICS[ti] : [TOPICS[ti][1], TOPICS[ti][0]];
+    const wolf = ps[Math.floor(Math.random() * ps.length)].id;
+    reveal = false;
+    write(() => store.update(roomPath(), {
+      phase: "talk", round: (room.round || 0) + 1, roster: ps.map(p => p.id),
+      enc: enc({ major: pair[0], minor: pair[1], wolf }), endsAt: Date.now() + (room.duration || 180) * 1000,
+      reversal: null, used: used.concat(ti)
+    }));
+  },
+  toVote(){ write(() => store.update(roomPath(), { phase: "vote" })); },
+  vote(target){ write(() => store.update(roomPath(), { [`votes/${room.round}/${pid}`]: target })); },
+  toResult(){ write(() => store.update(roomPath(), { phase: "result" })); },
+  reversal(v){ write(() => store.update(roomPath(), { reversal: v })); },
+  record(){
+    const o = outcome(); if (!o?.winner || room.scored === room.round) return;
+    const upd = { scored: room.round };
+    roster().forEach(id => { if ((o.winner === "wolf") === (id === o.sec.wolf)) upd["scores/" + id] = (room.scores?.[id] || 0) + 1; });
+    write(() => store.update(roomPath(), upd));
+  },
+  toLobby(){ write(() => store.update(roomPath(), { phase: "lobby" })); },
+  reset(){ confirmReset = false; write(() => store.update(roomPath(), { scores: null, votes: null, scored: 0, round: 0, phase: "lobby", enc: null, used: [] })); },
+  leave(){ if (unwatch) unwatch(); room = null; code = null; history.replaceState(null, "", location.pathname); render(); },
+  async copyLink(){
+    const url = location.origin + location.pathname + "?room=" + code;
+    try { await navigator.clipboard.writeText(url); showNotice("招待リンクをコピーしたよ。LINEとかで送ってね。"); }
+    catch { showNotice("コピーできなかったので、このURLを送ってね: " + url); }
+  }
+};
+
+function openRoom(c){
+  code = c; room = null; loaded = false;
+  history.replaceState(null, "", "?room=" + c);
+  if (unwatch) unwatch();
+  const t = setTimeout(() => { if (!room) showNotice("部屋のデータを読み込めない。通信を確認してね。", true); }, 10000);
+  unwatch = store.watch(roomPath(), v => {
+    clearTimeout(t); loaded = true;
+    const prev = room?.round; room = v;
+    if (room && room.round !== prev) reveal = false;
+    render();
+  }, e => showNotice("データを受け取れなくなった(" + (e.code || e.message) + ")。Firebaseのルール設定を確認してね。", true));
+  render();
+}
+
+// ===== 画面 =====
+const PHASE = { lobby: "準備中", talk: "トーク中", vote: "投票中", result: "結果発表" };
+const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+
+function render(){
+  const keepName = $("#nameIn")?.value, keepCode = $("#codeIn")?.value, focusId = document.activeElement?.id;
+  let h = "";
+  if (!code) {
+    pill.textContent = store.mode === "local" ? "テストモード" : "ようこそ";
+    h += `<div class="panel"><h2>部屋を作る</h2><p class="sub">作った人が部屋コードと招待リンクを友達に送ってね。</p>
+      <button class="primary" data-a="create">新しい部屋を作る</button></div>
+      <div class="panel"><h2>部屋に入る</h2><form class="row" id="codeForm"><input id="codeIn" placeholder="部屋コード(4文字)" maxlength="4" autocomplete="off" style="flex:1;text-transform:uppercase"><button>入る</button></form></div>`;
+  } else if (!room) {
+    pill.textContent = loaded ? "部屋なし" : "読み込み中";
+    h += loaded ? `<div class="panel"><h2>部屋 ${esc(code)} が見つからない</h2><p class="sub">コードが違うか、部屋が消されたみたい。</p><button data-a="leave">最初の画面へ</button></div>`
+      : `<div class="panel sub">部屋 ${esc(code)} を読み込み中…</div>`;
+  } else if (!inRoom()) {
+    pill.textContent = "部屋 " + code;
+    h += `<div class="panel"><h2>名前を入れて参加</h2><form class="row" id="nameForm"><input id="nameIn" placeholder="名前(例: りゅう)" maxlength="16" style="flex:1"><button class="primary" ${busy ? "disabled" : ""}>参加</button></form>
+      ${room.phase !== "lobby" ? '<p class="sub" style="margin:8px 0 0">今はゲーム中。参加すると次のラウンドから入れるよ。</p>' : ""}</div>
+      <div class="row"><button class="small" data-a="leave">部屋を出る</button></div>`;
+  } else {
+    pill.textContent = PHASE[room.phase] + (room.round ? " ・ 第" + room.round + "ラウンド" : "");
+    const ps = players(), playing = roster().includes(pid);
+    if (room.phase !== "lobby" && !playing) {
+      h += `<div class="panel sub">今のラウンドが終わるまで待ってね。次のラウンドから参加できるよ。</div>`;
+    } else if (room.phase === "lobby") {
+      h += `<div class="panel"><div class="row" style="justify-content:space-between"><div><span class="sub">部屋コード</span><div class="code">${esc(code)}</div></div>
+        <button data-a="copyLink">招待リンクをコピー</button></div></div>
+        <div class="panel"><h2>参加者 <span class="sub">(${ps.length}人・3人以上で開始)</span></h2>
+        <div class="seats">${ps.map(p => `<div class="seat"><span class="n">${esc(p.name)}</span>${p.id === pid ? '<span class="tag">あなた</span>' : ""}
+          <span class="sub">${room.scores?.[p.id] || 0}勝</span>
+          <button class="x" data-kick="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button></div>`).join("")}</div></div>
+        <div class="panel"><h2>設定</h2>
+          <div class="row"><span class="sub">トーク時間</span>${[120, 180, 240, 300].map(s => `<button class="small ${room.duration === s ? "sel" : ""}" data-dur="${s}">${s / 60}分</button>`).join("")}</div>
+          <div class="row" style="margin-top:14px"><button class="primary" data-a="start" ${ps.length < 3 || busy ? "disabled" : ""}>ゲーム開始</button>
+          ${ps.length < 3 ? '<span class="sub">あと' + (3 - ps.length) + '人</span>' : ""}</div></div>`;
+    } else if (room.phase === "talk" || room.phase === "vote") {
+      const sec = secret(), word = sec ? (pid === sec.wolf ? sec.minor : sec.major) : "?";
+      if (room.phase === "talk") h += `<div class="panel"><div class="timer" id="timer">-:--</div><div class="bar"><i id="barFill"></i></div>
+        <p class="sub" style="text-align:center;margin:6px 0 0">お題そのものは言わずに、特徴やエピソードで会話しよう</p></div>`;
+      h += `<div class="card" id="wordCard" role="button" tabindex="0"><span class="lbl">${esc(nameOf(pid))} のお題</span>
+        <span class="word">${reveal ? esc(word) : "●●●●"}</span><span class="hint">${reveal ? "タップで隠す" : "タップで表示"}</span></div>`;
+      if (room.phase === "talk") h += `<div class="row"><button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button></div>`;
+      else {
+        const rv = roundVotes(), mine = rv[pid], n = Object.keys(rv).length;
+        h += `<div class="panel"><h2>ウルフだと思う人に投票</h2>
+          <div class="grid">${roster().filter(id => id !== pid).map(id => `<button data-vote="${esc(id)}" class="${mine === id ? "sel" : ""}" ${busy ? "disabled" : ""}>${esc(nameOf(id))}</button>`).join("")}</div>
+          <p class="sub" style="margin:8px 0 0">${mine ? "投票済み。結果発表までは変更できるよ。" : "まだ投票してないよ。"}</p>
+          <p class="sub" style="margin:4px 0 0">${roster().map(id => (rv[id] ? "✓" : "・") + esc(nameOf(id))).join("　")}</p></div>
+          <div class="row"><button class="primary" data-a="toResult" ${busy || n === 0 ? "disabled" : ""}>結果を見る</button><span class="sub">${n}/${roster().length}人が投票</span></div>`;
+      }
+    } else if (room.phase === "result") {
+      const o = outcome();
+      if (!o) h += `<div class="panel sub">結果を読み込めなかった。</div>`;
+      else {
+        h += `<div class="panel"><p class="result-head">${o.tie ? "同票で追放なし" : esc(nameOf(o.executed)) + " が追放された"}</p>
+          <p style="text-align:center;margin:0">ウルフは <b class="win-w">${esc(nameOf(o.sec.wolf))}</b> でした</p>
+          <table style="margin-top:12px"><tr><td>みんな(多数派)</td><td><b>${esc(o.sec.major)}</b></td></tr>
+            <tr><td>ウルフ(少数派)</td><td><b class="win-w">${esc(o.sec.minor)}</b></td></tr></table>
+          <table style="margin-top:12px"><tr><th>名前</th><th>投票先</th><th class="num">得票</th></tr>
+          ${roster().map(id => `<tr><td>${esc(nameOf(id))}${id === o.sec.wolf ? ' <span class="tag">ウルフ</span>' : ""}</td><td>${roundVotes()[id] ? esc(nameOf(roundVotes()[id])) : "—"}</td><td class="num">${o.count[id] || 0}</td></tr>`).join("")}</table></div>`;
+        if (o.caught && !room.reversal) h += `<div class="panel"><h2>逆転チャンス</h2><p class="sub">ウルフの ${esc(nameOf(o.sec.wolf))} さん、多数派のお題を当ててみて(通話で答えてね)。</p>
+          <div class="row"><button data-rev="hit" ${busy ? "disabled" : ""}>当たった</button><button data-rev="miss" ${busy ? "disabled" : ""}>外れた</button></div></div>`;
+        if (o.winner) h += `<div class="panel"><p class="result-head ${o.winner === "wolf" ? "win-w" : "win-c"}">${o.winner === "wolf" ? "ウルフの勝ち" : "市民の勝ち"}</p>
+          <p class="sub" style="text-align:center;margin:0">${o.winner === "wolf" ? (o.caught ? "お題を当てて逆転!" : o.tie ? "同票でウルフが逃げ切った" : "ウルフは見つからなかった") : "ウルフを見つけ出した"}</p>
+          <div class="row" style="justify-content:center;margin-top:12px">${room.scored === room.round ? '<span class="sub">スコアに記録済み</span>' : `<button data-a="record" ${busy ? "disabled" : ""}>スコアに記録</button>`}
+          <button class="primary" data-a="toLobby" ${busy ? "disabled" : ""}>次のラウンドへ</button></div></div>`;
+      }
+    }
+    h += confirmReset
+      ? `<div class="panel row"><span>スコアと投票を全部消す? (参加者は残るよ)</span><button data-a="reset">消す</button><button data-a="noReset">やめる</button></div>`
+      : `<div class="row"><button class="small" data-a="leave">部屋を出る</button><button class="small" data-a="askReset" style="margin-left:auto">全部リセット</button></div>`;
+  }
+  app.innerHTML = h;
+
+  const sc = room?.scores || {};
+  if (inRoom() && Object.keys(sc).length) {
+    scoreBox.hidden = false;
+    scoreBox.innerHTML = `<h2>スコア</h2><table><tr><th>名前</th><th class="num">勝ち</th></tr>${Object.keys(sc).sort((a, b) => sc[b] - sc[a]).map(id => `<tr><td>${esc(nameOf(id))}</td><td class="num">${sc[id]}</td></tr>`).join("")}</table>`;
+  } else scoreBox.hidden = true;
+
+  const ni = $("#nameIn"); if (ni) { ni.value = keepName ?? ls.get("ww_name") ?? ""; }
+  const ci = $("#codeIn"); if (ci && keepCode) ci.value = keepCode;
+  if (focusId && $("#" + focusId)) $("#" + focusId).focus();
+  $("#nameForm")?.addEventListener("submit", e => { e.preventDefault(); act.join($("#nameIn").value); });
+  $("#codeForm")?.addEventListener("submit", e => { e.preventDefault(); act.joinCode($("#codeIn").value); });
+  updateTimer();
+}
+
+function updateTimer(){
+  const t = $("#timer"); if (!t || !room) return;
+  const left = room.endsAt - Date.now(), total = (room.duration || 180) * 1000;
+  t.textContent = left > 0 ? fmt(left) : "時間切れ"; t.classList.toggle("over", left <= 0);
+  const b = $("#barFill"); if (b) b.style.width = Math.max(0, Math.min(100, left / total * 100)) + "%";
+}
+
+app.addEventListener("click", e => {
+  const card = e.target.closest("#wordCard"); if (card) { reveal = !reveal; render(); return; }
+  const b = e.target.closest("button"); if (!b || b.type === "submit" && b.form) return;
+  const d = b.dataset;
+  if (d.kick) act.kick(d.kick);
+  else if (d.dur) act.duration(Number(d.dur));
+  else if (d.vote) act.vote(d.vote);
+  else if (d.rev) act.reversal(d.rev);
+  else if (d.a === "askReset") { confirmReset = true; render(); }
+  else if (d.a === "noReset") { confirmReset = false; render(); }
+  else if (d.a && act[d.a]) act[d.a]();
+});
+app.addEventListener("keydown", e => { if (e.target.id === "wordCard" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); reveal = !reveal; render(); } });
+
+// ===== 起動 =====
+try { store = await makeStore(); }
+catch (e) { console.error(e); pill.textContent = "エラー"; showNotice("Firebaseに接続できなかった。firebase-config.js の中身を確認してね。", true); throw e; }
+if (store.mode === "local") {
+  try { pid = sessionStorage.getItem("ww_pid") || rid(12); sessionStorage.setItem("ww_pid", pid); } catch { pid = rid(12); }
+} else { pid = ls.get("ww_pid") || rid(12); ls.set("ww_pid", pid); }
+if (store.mode === "local") showNotice("テストモード: firebase-config.js が未設定なので、このブラウザのタブ同士でだけ遊べるよ。");
+const q = new URLSearchParams(location.search).get("room");
+if (q) openRoom(q.toUpperCase()); else render();
+tick = setInterval(updateTimer, 500);
+</script>
+</body>
+</html>
