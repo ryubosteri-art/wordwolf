@@ -113,7 +113,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js?v=5";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver6";
+const APP_VERSION = "ver7";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -478,7 +478,7 @@ app.addEventListener("keydown", e => { if (e.target.id === "wordCard" && (e.key 
 // 効果音はWeb Audioで合成(音声ファイルなし)、BGMは bgm.mp3。音量とBGMのオン/オフはこの端末に保存する
 const snd = {
   sfx: Number(ls.get("ww_sfx") ?? 60), bgm: Number(ls.get("ww_bgmvol") ?? 30), bgmOn: ls.get("ww_bgmon") === "1",
-  ctx: null, lastTick: -1,
+  ctx: null, lastTick: -1, bgmGain: null,
 };
 const bgmEl = $("#bgm");
 function audioCtx(){
@@ -508,8 +508,17 @@ const SFX = {
   timeup: () => play([[220, 0, .45], [165, .2, .6]], "square", .45),
   join:   () => play([[660, 0, .08], [990, .08, .12]], "sine"),
 };
+// BGMの音量はWeb Audioの音量ノードで変える(iPhoneはaudio要素のvolumeを無視するため)
+function bgmVolume(){
+  const v = snd.bgm / 100;
+  if (!snd.bgmGain && snd.ctx) {
+    try { const src = snd.ctx.createMediaElementSource(bgmEl); snd.bgmGain = snd.ctx.createGain(); src.connect(snd.bgmGain).connect(snd.ctx.destination); }
+    catch (e) { console.error(e); }
+  }
+  if (snd.bgmGain) { snd.bgmGain.gain.value = v; bgmEl.volume = 1; } else bgmEl.volume = v;
+}
 function applyBgm(){
-  bgmEl.volume = snd.bgm / 100;
+  bgmVolume();
   if (snd.bgmOn && snd.bgm > 0) bgmEl.play().catch(() => {}); else bgmEl.pause();
   $("#bgmBtn").textContent = snd.bgmOn ? "BGMを止める" : "BGMを流す";
 }
@@ -524,7 +533,7 @@ $("#soundBtn").addEventListener("click", () => {
 $("#sfxVol").addEventListener("input", e => { snd.sfx = Number(e.target.value); $("#sfxOut").textContent = snd.sfx; ls.set("ww_sfx", snd.sfx); });
 $("#sfxVol").addEventListener("change", () => SFX.click());
 $("#bgmVol").addEventListener("input", e => { snd.bgm = Number(e.target.value); $("#bgmOut").textContent = snd.bgm; ls.set("ww_bgmvol", snd.bgm); applyBgm(); });
-$("#bgmBtn").addEventListener("click", () => { snd.bgmOn = !snd.bgmOn; ls.set("ww_bgmon", snd.bgmOn ? "1" : "0"); if (snd.bgmOn && !snd.bgm) { snd.bgm = 30; ls.set("ww_bgmvol", 30); } syncSoundUI(); });
+$("#bgmBtn").addEventListener("click", () => { audioCtx(); snd.bgmOn = !snd.bgmOn; ls.set("ww_bgmon", snd.bgmOn ? "1" : "0"); if (snd.bgmOn && !snd.bgm) { snd.bgm = 30; ls.set("ww_bgmvol", 30); } syncSoundUI(); });
 bgmEl.addEventListener("error", () => { $("#bgmBtn").disabled = true; $("#bgmNote").textContent = "BGMのファイル(bgm.mp3)が読み込めなかった"; });
 // ブラウザは操作があるまで音を出せないので、最初のタップで音を有効にして、BGMがオンなら流し始める
 document.addEventListener("pointerdown", () => { audioCtx(); if (snd.bgmOn) applyBgm(); }, { once: true });
