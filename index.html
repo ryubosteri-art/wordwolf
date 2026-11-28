@@ -354,8 +354,10 @@ function render(){
       else {
         h += `<div class="panel"><p class="result-head">${o.tie ? "同票で追放なし" : esc(nameOf(o.executed)) + " が追放された"}</p>
           <p style="text-align:center;margin:0">ウルフは <b class="win-w">${esc(nameOf(o.sec.wolf))}</b> でした</p>
-          <table style="margin-top:12px"><tr><td>みんな(多数派)</td><td><b>${esc(o.sec.major)}</b></td></tr>
-            <tr><td>ウルフ(少数派)</td><td><b class="win-w">${esc(o.sec.minor)}</b></td></tr></table>
+          ${o.caught && !room.reversal
+            ? '<p class="note" style="margin:12px 0 0;text-align:center">お題は逆転チャンスの判定が終わってから公開するよ</p>'
+            : `<table style="margin-top:12px"><tr><td>みんな(多数派)</td><td><b>${esc(o.sec.major)}</b></td></tr>
+            <tr><td>ウルフ(少数派)</td><td><b class="win-w">${esc(o.sec.minor)}</b></td></tr></table>`}
           <table style="margin-top:12px"><tr><th>名前</th><th>投票先</th><th class="num">得票</th></tr>
           ${roster().map(id => `<tr><td>${esc(nameOf(id))}${id === o.sec.wolf ? ' <span class="tag">ウルフ</span>' : ""}</td><td>${roundVotes()[id] ? esc(nameOf(roundVotes()[id])) : "—"}</td><td class="num">${o.count[id] || 0}</td></tr>`).join("")}</table></div>`;
         if (o.caught && !room.reversal) h += `<div class="panel"><h2>逆転チャンス</h2><p class="sub">ウルフの ${esc(nameOf(o.sec.wolf))} さん、多数派のお題を当ててみて(通話で答えてね)。</p>
