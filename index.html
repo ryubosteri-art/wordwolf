@@ -60,6 +60,8 @@ input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .result-head{font-family:var(--display);font-weight:800;font-size:24px;text-align:center;margin:0 0 4px}
 .win-w{color:var(--wolf)} .win-c{color:var(--ok)}
+.you{font-family:var(--display);font-weight:800;font-size:18px;text-align:center;margin:0 0 6px}
+.you.win{color:var(--ok)} .you.lose{color:var(--ng)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 th{font-size:12px;color:var(--sub);font-weight:700}
@@ -111,7 +113,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js?v=5";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver5";
+const APP_VERSION = "ver6";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -369,7 +371,7 @@ function render(){
       const sec = secret(), word = sec ? (pid === sec.wolf ? sec.minor : sec.major) : "?";
       if (room.phase === "talk") h += `<div class="panel"><div class="timer" id="timer">-:--</div><div class="bar"><i id="barFill"></i></div>
         <p class="sub" style="text-align:center;margin:6px 0 0">お題そのものは言わずに、特徴やエピソードで会話しよう。時間切れで自動的に投票へ。</p></div>`;
-      h += `<div class="card" id="wordCard" role="button" tabindex="0"><span class="lbl">${esc(nameOf(pid))} のお題</span>
+      h += `<div class="card" id="wordCard" role="button" tabindex="0"><span class="lbl">あなたのお題</span>
         <span class="word">${reveal ? esc(word) : "●●●●"}</span><span class="hint">${reveal ? "タップで隠す" : "タップで表示"}</span></div>`;
       if (room.phase === "talk" && isHost() && confirmReroll) h += `<div class="panel row"><span style="flex:1">お題とウルフを引き直して、タイマーも最初からにする?</span><button class="primary" data-a="reroll">引き直す</button><button data-a="noReroll">やめる</button></div>`;
       if (room.phase === "talk") h += `<div class="row">${hostOnly(`<button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button><button data-a="extend" ${busy ? "disabled" : ""}>+1分延長</button><button data-a="askReroll" ${busy ? "disabled" : ""}>お題を引き直す</button>`, "時間になると自動で投票に進むよ。早めに終わったらホストが進められる。")}</div>`;
@@ -399,6 +401,7 @@ function render(){
         if (o.caught && !room.reversal) h += `<div class="panel"><h2>逆転チャンス</h2><p class="sub">ウルフの ${esc(nameOf(o.sec.wolf))} さん、多数派のお題を当ててみて(通話で答えてね)。</p>
           <div class="row">${hostOnly(`<button data-rev="hit" ${busy ? "disabled" : ""}>当たった</button><button data-rev="miss" ${busy ? "disabled" : ""}>外れた</button>`, "当たったかどうかはホストが入力するよ。")}</div></div>`;
         if (o.winner) h += `<div class="panel"><p class="result-head ${o.winner === "wolf" ? "win-w" : "win-c"}">${o.winner === "wolf" ? "ウルフの勝ち" : "市民の勝ち"}</p>
+          ${roster().includes(pid) ? (((o.winner === "wolf") === (pid === o.sec.wolf)) ? '<p class="you win">あなたの勝ち!</p>' : '<p class="you lose">あなたの負け…</p>') : ""}
           <p class="sub" style="text-align:center;margin:0">${o.winner === "wolf" ? (o.caught ? "お題を当てて逆転!" : o.tie ? "同票でウルフが逃げ切った" : "ウルフは見つからなかった") : "ウルフを見つけ出した"}</p>
           <div class="row" style="justify-content:center;margin-top:12px">${hostOnly(`${room.scored === room.round ? '<span class="sub">スコアに記録したよ</span>' : ""}
           <button class="primary" data-a="toLobby" ${busy ? "disabled" : ""}>次のラウンドへ</button>`, "ホストが次のラウンドに進めるのを待ってね。")}</div></div>`;
