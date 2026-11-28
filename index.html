@@ -121,7 +121,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js?v=12";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver16";
+const APP_VERSION = "ver17";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -397,7 +397,7 @@ function render(){
           <div class="grid">${roster().filter(id => id !== pid).map(id => `<button data-vote="${esc(id)}" class="${mine === id ? "sel" : ""}" ${busy ? "disabled" : ""}>${esc(nameOf(id))}</button>`).join("")}</div>
           <p class="sub" style="margin:8px 0 0">${mine ? "投票済み。結果発表までは変更できるよ。" : "まだ投票してないよ。"}</p>
           <p class="sub" style="margin:4px 0 0">${roster().map(id => (rv[id] ? "✓" : "・") + esc(nameOf(id)) + (isOnline(id) ? "" : "(オフライン)")).join("　")}</p></div>
-          <div class="row">${hostOnly(`<button class="primary" data-a="toResult" ${busy || n === 0 || waiting.length ? "disabled" : ""}>結果を見る</button>`, "全員投票したら、ホストが結果を開くよ。")}
+          <div class="row"><span class="sub">全員の投票がそろったら、自動で結果発表に進むよ。</span>
           ${waiting.length ? `<span class="sub">まだ: ${waiting.map(id => esc(nameOf(id))).join("、")}</span>` : ""}<span class="sub">${n}/${roster().length}人が投票</span></div>`;
       }
     } else if (room.phase === "result") {
@@ -442,7 +442,7 @@ function render(){
   updateTimer();
 }
 
-let autoVoteRound = 0, hostMissingSince = 0, usoAt = 0, toastTimer = 0;
+let autoVoteRound = 0, autoResultRound = 0, hostMissingSince = 0, usoAt = 0, toastTimer = 0;
 function autoHost(){
   // ホストがいない・オフラインが5秒続いたら、オンラインで一番先に入った人が自動でホストになる
   if (!room || !inRoom() || hostAlive()) { hostMissingSince = 0; return; }
@@ -453,6 +453,11 @@ function autoHost(){
 }
 function updateTimer(){
   autoHost();
+  // 投票中、オンラインの参加者全員の投票がそろったら、ホストの端末が自動で結果へ進める
+  if (room?.phase === "vote" && isHost() && autoResultRound !== room.round && !busy) {
+    const rv = roundVotes();
+    if (Object.keys(rv).length && !roster().some(id => !rv[id] && isOnline(id))) { autoResultRound = room.round; act.toResult(); }
+  }
   // 時間切れで自動的に投票へ。基本はホストの端末が切り替え、ホストが応答しなければ3秒後に誰かが代わりに切り替える
   if (room?.phase === "talk" && roster().includes(pid) && autoVoteRound !== room.round) {
     const over = Date.now() - room.endsAt;
