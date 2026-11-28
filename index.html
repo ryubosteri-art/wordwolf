@@ -80,7 +80,8 @@ details ul{margin:8px 0 0;padding-left:1.2em}
       <li>ウルフ本人も自分がウルフだとは知らない。会話しながら、誰が違うお題か探そう。</li>
       <li>時間が来たら投票。最多票の人が追放される。同票なら追放なしでウルフの勝ち。</li>
       <li>ウルフが追放されても、多数派のお題を当てられたら逆転勝ち。</li>
-      <li>勝った側に1点ずつ入る。ボタンは誰が押してもOK。</li>
+      <li>勝った側に1点ずつ入る。</li>
+      <li>画面を進めるのは部屋を作ったホスト。投票は全員がそれぞれ入れる。ホストが落ちたら「ホストを代わる」で引き継げる。</li>
     </ul>
   </details>
 </div>
@@ -136,7 +137,7 @@ async function makeStore(){
 
 // ===== 状態 =====
 let store, room = null, code = null, unwatch = null, tick = null;
-let reveal = false, busy = false, confirmReset = false, loaded = false;
+let reveal = false, busy = false, confirmReset = false, confirmHost = false, loaded = false;
 let pid;  // この端末のプレイヤーID(テストモードではタブごと)
 const roomPath = () => "rooms/" + code;
 
@@ -151,6 +152,10 @@ const nameOf = id => room?.players?.[id]?.name || "(退出)";
 const secret = () => room?.enc ? dec(room.enc) : null;
 const roundVotes = () => room?.votes?.[room.round] || {};
 const inRoom = () => !!room?.players?.[pid];
+const isHost = () => !!room && room.host === pid;
+const hostAlive = () => !!room?.host && !!room.players?.[room.host];
+// ホストには操作ボタン、それ以外には待機メッセージ
+const hostOnly = (html, wait) => isHost() ? html : `<p class="sub" style="margin:0">${wait}</p>`;
 
 async function write(fn){
   if (busy) return; busy = true; render();
@@ -178,7 +183,7 @@ const act = {
   async create(){
     let c;
     for (let i = 0; i < 5; i++) { c = rid(4).toUpperCase(); if (!(await store.get("rooms/" + c))) break; }
-    await store.set("rooms/" + c, { createdAt: Date.now(), phase: "lobby", round: 0, duration: 180, used: [] });
+    await store.set("rooms/" + c, { createdAt: Date.now(), host: pid, phase: "lobby", round: 0, duration: 180, used: [] });
     openRoom(c);
   },
   async joinCode(c){
@@ -192,6 +197,7 @@ const act = {
     ls.set("ww_name", name);
     write(() => store.update(roomPath(), { ["players/" + pid]: { name, joinedAt: room?.players?.[pid]?.joinedAt || Date.now() } }));
   },
+  takeHost(){ confirmHost = false; write(() => store.update(roomPath(), { host: pid })); },
   kick(id){ write(() => store.update(roomPath(), { ["players/" + id]: null })); },
   duration(sec){ write(() => store.update(roomPath(), { duration: sec })); },
   start(){
@@ -272,12 +278,12 @@ function render(){
       h += `<div class="panel"><div class="row" style="justify-content:space-between"><div><span class="sub">部屋コード</span><div class="code">${esc(code)}</div></div>
         <button data-a="copyLink">招待リンクをコピー</button></div></div>
         <div class="panel"><h2>参加者 <span class="sub">(${ps.length}人・3人以上で開始)</span></h2>
-        <div class="seats">${ps.map(p => `<div class="seat"><span class="n">${esc(p.name)}</span>${p.id === pid ? '<span class="tag">あなた</span>' : ""}
+        <div class="seats">${ps.map(p => `<div class="seat"><span class="n">${esc(p.name)}</span>${p.id === room.host ? '<span class="pill">ホスト</span>' : ""}${p.id === pid ? '<span class="tag">あなた</span>' : ""}
           <span class="sub">${room.scores?.[p.id] || 0}勝</span>
-          <button class="x" data-kick="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button></div>`).join("")}</div></div>
+          ${isHost() && p.id !== pid ? `<button class="x" data-kick="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button>` : ""}</div>`).join("")}</div></div>
         <div class="panel"><h2>設定</h2>
-          <div class="row"><span class="sub">トーク時間</span>${[120, 180, 240, 300].map(s => `<button class="small ${room.duration === s ? "sel" : ""}" data-dur="${s}">${s / 60}分</button>`).join("")}</div>
-          <div class="row" style="margin-top:14px"><button class="primary" data-a="start" ${ps.length < 3 || busy ? "disabled" : ""}>ゲーム開始</button>
+          <div class="row"><span class="sub">トーク時間</span>${isHost() ? [120, 180, 240, 300].map(s => `<button class="small ${room.duration === s ? "sel" : ""}" data-dur="${s}">${s / 60}分</button>`).join("") : `<b>${(room.duration || 180) / 60}分</b>`}</div>
+          <div class="row" style="margin-top:14px">${hostOnly(`<button class="primary" data-a="start" ${ps.length < 3 || busy ? "disabled" : ""}>ゲーム開始</button>`, "ホストがゲームを始めるのを待ってね。")}
           ${ps.length < 3 ? '<span class="sub">あと' + (3 - ps.length) + '人</span>' : ""}</div></div>`;
     } else if (room.phase === "talk" || room.phase === "vote") {
       const sec = secret(), word = sec ? (pid === sec.wolf ? sec.minor : sec.major) : "?";
@@ -285,14 +291,14 @@ function render(){
         <p class="sub" style="text-align:center;margin:6px 0 0">お題そのものは言わずに、特徴やエピソードで会話しよう</p></div>`;
       h += `<div class="card" id="wordCard" role="button" tabindex="0"><span class="lbl">${esc(nameOf(pid))} のお題</span>
         <span class="word">${reveal ? esc(word) : "●●●●"}</span><span class="hint">${reveal ? "タップで隠す" : "タップで表示"}</span></div>`;
-      if (room.phase === "talk") h += `<div class="row"><button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button></div>`;
+      if (room.phase === "talk") h += `<div class="row">${hostOnly(`<button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button>`, "話し合いが終わったら、ホストが投票に進めるよ。")}</div>`;
       else {
         const rv = roundVotes(), mine = rv[pid], n = Object.keys(rv).length;
         h += `<div class="panel"><h2>ウルフだと思う人に投票</h2>
           <div class="grid">${roster().filter(id => id !== pid).map(id => `<button data-vote="${esc(id)}" class="${mine === id ? "sel" : ""}" ${busy ? "disabled" : ""}>${esc(nameOf(id))}</button>`).join("")}</div>
           <p class="sub" style="margin:8px 0 0">${mine ? "投票済み。結果発表までは変更できるよ。" : "まだ投票してないよ。"}</p>
           <p class="sub" style="margin:4px 0 0">${roster().map(id => (rv[id] ? "✓" : "・") + esc(nameOf(id))).join("　")}</p></div>
-          <div class="row"><button class="primary" data-a="toResult" ${busy || n === 0 ? "disabled" : ""}>結果を見る</button><span class="sub">${n}/${roster().length}人が投票</span></div>`;
+          <div class="row">${hostOnly(`<button class="primary" data-a="toResult" ${busy || n === 0 ? "disabled" : ""}>結果を見る</button>`, "全員投票したら、ホストが結果を開くよ。")}<span class="sub">${n}/${roster().length}人が投票</span></div>`;
       }
     } else if (room.phase === "result") {
       const o = outcome();
@@ -305,16 +311,18 @@ function render(){
           <table style="margin-top:12px"><tr><th>名前</th><th>投票先</th><th class="num">得票</th></tr>
           ${roster().map(id => `<tr><td>${esc(nameOf(id))}${id === o.sec.wolf ? ' <span class="tag">ウルフ</span>' : ""}</td><td>${roundVotes()[id] ? esc(nameOf(roundVotes()[id])) : "—"}</td><td class="num">${o.count[id] || 0}</td></tr>`).join("")}</table></div>`;
         if (o.caught && !room.reversal) h += `<div class="panel"><h2>逆転チャンス</h2><p class="sub">ウルフの ${esc(nameOf(o.sec.wolf))} さん、多数派のお題を当ててみて(通話で答えてね)。</p>
-          <div class="row"><button data-rev="hit" ${busy ? "disabled" : ""}>当たった</button><button data-rev="miss" ${busy ? "disabled" : ""}>外れた</button></div></div>`;
+          <div class="row">${hostOnly(`<button data-rev="hit" ${busy ? "disabled" : ""}>当たった</button><button data-rev="miss" ${busy ? "disabled" : ""}>外れた</button>`, "当たったかどうかはホストが入力するよ。")}</div></div>`;
         if (o.winner) h += `<div class="panel"><p class="result-head ${o.winner === "wolf" ? "win-w" : "win-c"}">${o.winner === "wolf" ? "ウルフの勝ち" : "市民の勝ち"}</p>
           <p class="sub" style="text-align:center;margin:0">${o.winner === "wolf" ? (o.caught ? "お題を当てて逆転!" : o.tie ? "同票でウルフが逃げ切った" : "ウルフは見つからなかった") : "ウルフを見つけ出した"}</p>
-          <div class="row" style="justify-content:center;margin-top:12px">${room.scored === room.round ? '<span class="sub">スコアに記録済み</span>' : `<button data-a="record" ${busy ? "disabled" : ""}>スコアに記録</button>`}
-          <button class="primary" data-a="toLobby" ${busy ? "disabled" : ""}>次のラウンドへ</button></div></div>`;
+          <div class="row" style="justify-content:center;margin-top:12px">${hostOnly(`${room.scored === room.round ? '<span class="sub">スコアに記録済み</span>' : `<button data-a="record" ${busy ? "disabled" : ""}>スコアに記録</button>`}
+          <button class="primary" data-a="toLobby" ${busy ? "disabled" : ""}>次のラウンドへ</button>`, "ホストが次のラウンドに進めるのを待ってね。")}</div></div>`;
       }
     }
-    h += confirmReset
-      ? `<div class="panel row"><span>スコアと投票を全部消す? (参加者は残るよ)</span><button data-a="reset">消す</button><button data-a="noReset">やめる</button></div>`
-      : `<div class="row"><button class="small" data-a="leave">部屋を出る</button><button class="small" data-a="askReset" style="margin-left:auto">全部リセット</button></div>`;
+    if (!hostAlive()) h += `<div class="panel row"><span style="flex:1">ホストがいないよ。誰かがホストになると進められる。</span><button class="primary" data-a="takeHost" ${busy ? "disabled" : ""}>ホストになる</button></div>`;
+    else if (confirmHost) h += `<div class="panel row"><span style="flex:1">${esc(nameOf(room.host))} さんの代わりにホストになる?</span><button data-a="takeHost">なる</button><button data-a="noHost">やめる</button></div>`;
+    if (confirmReset) h += `<div class="panel row"><span>スコアと投票を全部消す? (参加者は残るよ)</span><button data-a="reset">消す</button><button data-a="noReset">やめる</button></div>`;
+    h += `<div class="row"><button class="small" data-a="leave">部屋を出る</button><span style="margin-left:auto"></span>
+      ${isHost() ? `<button class="small" data-a="askReset">全部リセット</button>` : hostAlive() ? `<button class="small" data-a="askHost">ホストを代わる</button>` : ""}</div>`;
   }
   app.innerHTML = h;
 
@@ -349,6 +357,8 @@ app.addEventListener("click", e => {
   else if (d.rev) act.reversal(d.rev);
   else if (d.a === "askReset") { confirmReset = true; render(); }
   else if (d.a === "noReset") { confirmReset = false; render(); }
+  else if (d.a === "askHost") { confirmHost = true; render(); }
+  else if (d.a === "noHost") { confirmHost = false; render(); }
   else if (d.a && act[d.a]) act[d.a]();
 });
 app.addEventListener("keydown", e => { if (e.target.id === "wordCard" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); reveal = !reveal; render(); } });
