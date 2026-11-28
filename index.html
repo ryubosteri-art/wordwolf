@@ -17,6 +17,7 @@
   --bg:#18202b; --panel:#222c39; --ink:#e8eef5; --sub:#9fb0c3; --line:#34404f;
   --moon:#f5c451; --wolf:#9c8cf5; --wolf-soft:#2f2a52; --ok:#4cc38a; --ng:#f28b5b; color-scheme:dark}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.7;
   padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
@@ -74,12 +75,17 @@ details summary{cursor:pointer;font-weight:700}
 .vol{display:grid;grid-template-columns:4.5em 1fr 3em;align-items:center;gap:10px}
 .vol input[type=range]{width:100%;accent-color:var(--wolf);padding:0;background:none;border:none}
 .vol output{font-variant-numeric:tabular-nums;color:var(--sub);font-size:13px;text-align:right}
+.react-btn{font-family:var(--display);font-size:20px;font-weight:800;width:100%;padding:12px;border-radius:14px;background:var(--panel);color:var(--ng);border:2px solid var(--ng)}
+.react-btn:hover{border-color:var(--ng);background:color-mix(in srgb,var(--ng) 10%,var(--panel))}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:20;background:var(--ng);color:#fff;font-family:var(--display);font-weight:800;font-size:18px;padding:10px 18px;border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:calc(100% - 32px);text-align:center;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:no-preference){#toast:not([hidden]){animation:pop .25s ease-out}@keyframes pop{from{transform:translate(-50%,-8px) scale(.9);opacity:0}}}
 #ver{position:fixed;right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));font-size:11px;color:var(--sub);opacity:.8;pointer-events:none;font-variant-numeric:tabular-nums}
 details ul{margin:8px 0 0;padding-left:1.2em}
 </style>
 </head>
 <body>
 <div id="ver"></div>
+<div id="toast" role="status" hidden></div>
 <div class="wrap">
   <header>
     <h1><span class="m" aria-hidden="true"></span>ワードウルフ</h1>
@@ -115,7 +121,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js?v=12";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver15";
+const APP_VERSION = "ver16";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -275,6 +281,11 @@ const act = {
     confirmReroll = false; reveal = false;
     write(() => store.update(roomPath(), drawTopic(roster())));
   },
+  // 「嘘だ...!!」: 全員の端末で音を鳴らす(連打防止に3秒あける)
+  uso(){
+    if (Date.now() - usoAt < 3000) return; usoAt = Date.now();
+    store.update(roomPath(), { react: { by: pid, at: Date.now(), n: rid(6) } }).catch(e => console.error(e));
+  },
   extend(){
     if (!isHost() || room.phase !== "talk") return;
     write(() => store.update(roomPath(), { endsAt: Math.max(Date.now(), room.endsAt) + 60000, talkMs: (room.talkMs || (room.duration || 180) * 1000) + 60000 }));
@@ -354,6 +365,7 @@ function render(){
     pill.textContent = PHASE[room.phase] + (room.round ? " ・ 第" + room.round + "ラウンド" : "");
     const ps = players(), on = ps.filter(p => isOnline(p.id)), playing = roster().includes(pid);
     if (room.phase !== "lobby") h += memberBar();
+    if (room.phase !== "lobby" && playing) h += `<button class="react-btn" data-a="uso">嘘だ...!!</button>`;
     if (room.phase !== "lobby" && !playing) {
       h += `<div class="panel sub">今のラウンドが終わるまで待ってね。次のラウンドから参加できるよ。</div>`;
     } else if (room.phase === "lobby") {
@@ -430,7 +442,7 @@ function render(){
   updateTimer();
 }
 
-let autoVoteRound = 0, hostMissingSince = 0;
+let autoVoteRound = 0, hostMissingSince = 0, usoAt = 0, toastTimer = 0;
 function autoHost(){
   // ホストがいない・オフラインが5秒続いたら、オンラインで一番先に入った人が自動でホストになる
   if (!room || !inRoom() || hostAlive()) { hostMissingSince = 0; return; }
@@ -459,7 +471,7 @@ function updateTimer(){
 
 app.addEventListener("click", e => {
   const card = e.target.closest("#wordCard"); if (card) { reveal = !reveal; render(); return; }
-  const b = e.target.closest("button"); if (b && !b.disabled) SFX.click();
+  const b = e.target.closest("button"); if (b && !b.disabled && b.dataset.a !== "uso") SFX.click();
   if (!b || b.type === "submit" && b.form) return;
   const d = b.dataset;
   if (d.kick) act.kick(d.kick);
@@ -518,7 +530,7 @@ function play(notes, type = "triangle", gain = 1){
   }
 }
 // 音声ファイルの効果音(効果音の音量バーに従う)。読み込めていなければ false を返して合成音に任せる
-const CLIPS = { start: "se/start.mp3" }, clipBuf = {};
+const CLIPS = { start: "se/start.mp3", uso: "se/uso.mp3" }, clipBuf = {};
 async function loadClips(){
   const ctx = audioCtx(); if (!ctx) return;
   for (const [k, f] of Object.entries(CLIPS)) {
@@ -542,6 +554,7 @@ const SFX = {
   tick:   () => play([[1320, 0, .07]], "sine", .8),
   timeup: () => play([[220, 0, .45], [165, .2, .6]], "square", .45),
   join:   () => play([[660, 0, .08], [990, .08, .12]], "sine"),
+  uso:    () => playClip("uso") || play([[880, 0, .1], [440, .1, .35]], "sawtooth", .6),
 };
 // BGMの音量はWeb Audioの音量ノードで変える(iPhoneはaudio要素のvolumeを無視するため)
 function bgmVolume(){
@@ -583,8 +596,15 @@ document.addEventListener("pointerdown", () => { audioCtx(); loadClips(); if (sn
 syncSoundUI();
 
 // 状態が変わったときの効果音(全員の端末で鳴る)
+function showToast(text){
+  const t = $("#toast"); t.textContent = text; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2000);
+}
 function soundForChange(before, after){
   if (!after || !inRoom()) return;
+  if (after.react?.n && after.react.n !== before?.react?.n && after.phase !== "lobby") {
+    SFX.uso(); showToast(`${nameOf(after.react.by)}「嘘だ...!!」`);
+  }
   if (before?.phase !== after.phase) {
     if (after.phase === "talk") SFX.start();
     else if (after.phase === "vote") (before?.endsAt && Date.now() >= before.endsAt - 500 ? SFX.timeup : SFX.vote)();
