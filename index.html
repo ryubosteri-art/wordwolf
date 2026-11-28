@@ -100,7 +100,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js";
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver2";
+const APP_VERSION = "ver3";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -267,7 +267,9 @@ const act = {
   toVote(){ write(() => store.update(roomPath(), { phase: "vote" })); },
   vote(target){ write(() => store.update(roomPath(), { [`votes/${room.round}/${pid}`]: target })); },
   // 勝敗が決まった時点で、同じ書き込みの中でスコアも記録する
-  toResult(){ write(() => store.update(roomPath(), { phase: "result", ...scoreUpd(outcome()) })); },
+  toResult(){
+    if (roster().some(id => !roundVotes()[id] && isOnline(id))) return;
+    write(() => store.update(roomPath(), { phase: "result", ...scoreUpd(outcome()) })); },
   reversal(v){ write(() => store.update(roomPath(), { reversal: v, ...scoreUpd(outcome(v)) })); },
   toLobby(){ write(() => store.update(roomPath(), { phase: "lobby", ...scoreUpd(outcome()) })); },
   reset(){ confirmReset = false; write(() => store.update(roomPath(), { scores: null, votes: null, scored: 0, round: 0, phase: "lobby", enc: null, used: [] })); },
@@ -361,11 +363,14 @@ function render(){
       if (room.phase === "talk") h += `<div class="row">${hostOnly(`<button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button><button data-a="extend" ${busy ? "disabled" : ""}>+1分延長</button><button data-a="askReroll" ${busy ? "disabled" : ""}>お題を引き直す</button>`, "時間になると自動で投票に進むよ。早めに終わったらホストが進められる。")}</div>`;
       else {
         const rv = roundVotes(), mine = rv[pid], n = Object.keys(rv).length;
+        // 投票が必要なのは、このラウンドの参加者のうちオンラインの人(抜けた人・オフラインの人は待たない)
+        const waiting = roster().filter(id => !rv[id] && isOnline(id));
         h += `<div class="panel"><h2>ウルフだと思う人に投票</h2>
           <div class="grid">${roster().filter(id => id !== pid).map(id => `<button data-vote="${esc(id)}" class="${mine === id ? "sel" : ""}" ${busy ? "disabled" : ""}>${esc(nameOf(id))}</button>`).join("")}</div>
           <p class="sub" style="margin:8px 0 0">${mine ? "投票済み。結果発表までは変更できるよ。" : "まだ投票してないよ。"}</p>
           <p class="sub" style="margin:4px 0 0">${roster().map(id => (rv[id] ? "✓" : "・") + esc(nameOf(id)) + (isOnline(id) ? "" : "(オフライン)")).join("　")}</p></div>
-          <div class="row">${hostOnly(`<button class="primary" data-a="toResult" ${busy || n === 0 ? "disabled" : ""}>結果を見る</button>`, "全員投票したら、ホストが結果を開くよ。")}<span class="sub">${n}/${roster().length}人が投票</span></div>`;
+          <div class="row">${hostOnly(`<button class="primary" data-a="toResult" ${busy || n === 0 || waiting.length ? "disabled" : ""}>結果を見る</button>`, "全員投票したら、ホストが結果を開くよ。")}
+          ${waiting.length ? `<span class="sub">まだ: ${waiting.map(id => esc(nameOf(id))).join("、")}</span>` : ""}<span class="sub">${n}/${roster().length}人が投票</span></div>`;
       }
     } else if (room.phase === "result") {
       const o = outcome();
