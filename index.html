@@ -87,6 +87,7 @@ details ul{margin:8px 0 0;padding-left:1.2em}
       <li>時間が来たら投票。最多票の人が追放される。同票なら追放なしでウルフの勝ち。</li>
       <li>ウルフが追放されても、多数派のお題を当てられたら逆転勝ち。</li>
       <li>勝った側に1点ずつ入る。</li>
+      <li>お題が難しすぎたら、トーク中にホストが「お題を引き直す」でお題とウルフを選び直せる(タイマーも最初から)。</li>
       <li>画面を進めるのは部屋を作ったホスト。投票は全員がそれぞれ入れる。ホストは参加者リストの「ホストを渡す」で交代できる。ホストが部屋を出たり接続が切れたりしたら、数秒で自動的にほかの人に移る。</li>
     </ul>
   </details>
@@ -154,7 +155,7 @@ async function makeStore(){
 
 // ===== 状態 =====
 let store, room = null, code = null, unwatch = null, tick = null;
-let reveal = false, busy = false, confirmReset = false, loaded = false, stopPresence = null, presenceKey = "";
+let reveal = false, busy = false, confirmReset = false, confirmReroll = false, loaded = false, stopPresence = null, presenceKey = "";
 let pid;  // この端末のプレイヤーID(テストモードではタブごと)
 const roomPath = () => "rooms/" + code;
 
@@ -204,6 +205,15 @@ function outcome(){
 }
 
 // ===== 操作 =====
+function drawTopic(ids){
+  let used = room.used || []; if (used.length >= TOPICS.length) used = [];
+  const pool = TOPICS.map((_, i) => i).filter(i => !used.includes(i));
+  const ti = pool[Math.floor(Math.random() * pool.length)];
+  const pair = Math.random() < .5 ? TOPICS[ti] : [TOPICS[ti][1], TOPICS[ti][0]];
+  const wolf = ids[Math.floor(Math.random() * ids.length)];
+  const ms = (room.duration || 180) * 1000;
+  return { enc: enc({ major: pair[0], minor: pair[1], wolf }), endsAt: Date.now() + ms, talkMs: ms, used: used.concat(ti) };
+}
 const act = {
   async create(){
     let c;
@@ -228,17 +238,14 @@ const act = {
   duration(sec){ write(() => store.update(roomPath(), { duration: sec })); },
   start(){
     const ps = players().filter(p => isOnline(p.id)); if (ps.length < 3) return;
-    let used = room.used || []; if (used.length >= TOPICS.length) used = [];
-    const pool = TOPICS.map((_, i) => i).filter(i => !used.includes(i));
-    const ti = pool[Math.floor(Math.random() * pool.length)];
-    const pair = Math.random() < .5 ? TOPICS[ti] : [TOPICS[ti][1], TOPICS[ti][0]];
-    const wolf = ps[Math.floor(Math.random() * ps.length)].id;
     reveal = false;
-    write(() => store.update(roomPath(), {
-      phase: "talk", round: (room.round || 0) + 1, roster: ps.map(p => p.id),
-      enc: enc({ major: pair[0], minor: pair[1], wolf }), endsAt: Date.now() + (room.duration || 180) * 1000, talkMs: (room.duration || 180) * 1000,
-      reversal: null, used: used.concat(ti)
-    }));
+    write(() => store.update(roomPath(), { phase: "talk", round: (room.round || 0) + 1, roster: ps.map(p => p.id), reversal: null, ...drawTopic(ps.map(p => p.id)) }));
+  },
+  // お題とウルフを引き直して、タイマーも最初から
+  reroll(){
+    if (!isHost() || room.phase !== "talk") return;
+    confirmReroll = false; reveal = false;
+    write(() => store.update(roomPath(), drawTopic(roster())));
   },
   extend(){
     if (!isHost() || room.phase !== "talk") return;
@@ -283,11 +290,11 @@ function openRoom(c){
   const t = setTimeout(() => { if (!room) showNotice("部屋のデータを読み込めない。通信を確認してね。", true); }, 10000);
   unwatch = store.watch(roomPath(), v => {
     clearTimeout(t); loaded = true;
-    const prev = room?.round; room = v;
+    const prev = room?.round, prevEnc = room?.enc; room = v;
     const key = code + "/" + pid;
     if (inRoom() && presenceKey !== key) { stopPresence?.(); presenceKey = key; stopPresence = store.presence(roomPath() + "/players/" + pid + "/online"); }
     else if (!inRoom() && presenceKey) { stopPresence?.(); stopPresence = null; presenceKey = ""; }
-    if (room && room.round !== prev) reveal = false;
+    if (room && (room.round !== prev || room.enc !== prevEnc)) { reveal = false; confirmReroll = false; }
     render();
   }, e => showNotice("データを受け取れなくなった(" + (e.code || e.message) + ")。Firebaseのルール設定を確認してね。", true));
   render();
@@ -339,7 +346,8 @@ function render(){
         <p class="sub" style="text-align:center;margin:6px 0 0">お題そのものは言わずに、特徴やエピソードで会話しよう。時間切れで自動的に投票へ。</p></div>`;
       h += `<div class="card" id="wordCard" role="button" tabindex="0"><span class="lbl">${esc(nameOf(pid))} のお題</span>
         <span class="word">${reveal ? esc(word) : "●●●●"}</span><span class="hint">${reveal ? "タップで隠す" : "タップで表示"}</span></div>`;
-      if (room.phase === "talk") h += `<div class="row">${hostOnly(`<button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button><button data-a="extend" ${busy ? "disabled" : ""}>+1分延長</button>`, "時間になると自動で投票に進むよ。早めに終わったらホストが進められる。")}</div>`;
+      if (room.phase === "talk" && isHost() && confirmReroll) h += `<div class="panel row"><span style="flex:1">お題とウルフを引き直して、タイマーも最初からにする?</span><button class="primary" data-a="reroll">引き直す</button><button data-a="noReroll">やめる</button></div>`;
+      if (room.phase === "talk") h += `<div class="row">${hostOnly(`<button class="primary" data-a="toVote" ${busy ? "disabled" : ""}>投票に進む</button><button data-a="extend" ${busy ? "disabled" : ""}>+1分延長</button><button data-a="askReroll" ${busy ? "disabled" : ""}>お題を引き直す</button>`, "時間になると自動で投票に進むよ。早めに終わったらホストが進められる。")}</div>`;
       else {
         const rv = roundVotes(), mine = rv[pid], n = Object.keys(rv).length;
         h += `<div class="panel"><h2>ウルフだと思う人に投票</h2>
@@ -425,6 +433,8 @@ app.addEventListener("click", e => {
   else if (d.a === "askReset") { confirmReset = true; render(); }
   else if (d.a === "noReset") { confirmReset = false; render(); }
   else if (d.give) act.giveHost(d.give);
+  else if (d.a === "askReroll") { confirmReroll = true; render(); }
+  else if (d.a === "noReroll") { confirmReroll = false; render(); }
   else if (d.a && act[d.a]) act[d.a]();
 });
 app.addEventListener("keydown", e => { if (e.target.id === "wordCard" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); reveal = !reveal; render(); } });
