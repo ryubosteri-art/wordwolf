@@ -121,7 +121,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { TOPICS } from "./topics.js?v=12";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver18";
+const APP_VERSION = "ver19";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
@@ -281,7 +281,7 @@ const act = {
     confirmReroll = false; reveal = false;
     write(() => store.update(roomPath(), drawTopic(roster())));
   },
-  // 「嘘だ...!!」: 全員の端末で音を鳴らす(連打防止に3秒あける)
+  // 「嘘だッ!!」: 全員の端末で音を鳴らす(連打防止に3秒あける)
   uso(){
     if (Date.now() - usoAt < 3000) return; usoAt = Date.now();
     store.update(roomPath(), { react: { by: pid, at: Date.now(), n: rid(6) } }).catch(e => console.error(e));
@@ -365,7 +365,7 @@ function render(){
     pill.textContent = PHASE[room.phase] + (room.round ? " ・ 第" + room.round + "ラウンド" : "");
     const ps = players(), on = ps.filter(p => isOnline(p.id)), playing = roster().includes(pid);
     if (room.phase !== "lobby") h += memberBar();
-    if (room.phase !== "lobby" && playing) h += `<button class="react-btn" data-a="uso">嘘だ...!!</button>`;
+    if (room.phase !== "lobby" && playing) h += `<button class="react-btn" data-a="uso">嘘だッ!!</button>`;
     if (room.phase !== "lobby" && !playing) {
       h += `<div class="panel sub">今のラウンドが終わるまで待ってね。次のラウンドから参加できるよ。</div>`;
     } else if (room.phase === "lobby") {
@@ -615,7 +615,7 @@ function showToast(text){
 function soundForChange(before, after){
   if (!after || !inRoom()) return;
   if (after.react?.n && after.react.n !== before?.react?.n && after.phase !== "lobby") {
-    SFX.uso(); showToast(`${nameOf(after.react.by)}「嘘だ...!!」`);
+    SFX.uso(); showToast(`${nameOf(after.react.by)}「嘘だッ!!」`);
   }
   if (before?.phase !== after.phase) {
     if (after.phase === "talk") SFX.start();
