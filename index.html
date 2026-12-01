@@ -118,10 +118,10 @@ details ul{margin:8px 0 0;padding-left:1.2em}
 
 <script type="module">
 import { firebaseConfig } from "./firebase-config.js";
-import { TOPICS } from "./topics.js?v=20";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
+import { TOPICS } from "./topics.js?v=21";  // お題を更新したら数字も上げる(古いお題がブラウザに残らないように)
 
 // 更新するたびに数字を上げる。画面右下に出るので、最新版が読み込まれているか確認できる
-const APP_VERSION = "ver20";
+const APP_VERSION = "ver21";
 const $ = s => document.querySelector(s);
 $("#ver").textContent = APP_VERSION;
 const app = $("#app"), pill = $("#phasePill"), notice = $("#notice"), scoreBox = $("#scoreBox");
